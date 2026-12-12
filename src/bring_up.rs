@@ -320,7 +320,7 @@ fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, Fa
     let mut windows = 0;
     let mut program = |registers: &mut dyn Registers, index: u32, window: Window, pci: u64| {
         let entry = bridge::outbound_window(index, window.physical_address, pci, window.size_bytes)
-            .ok_or(Failure::Window(index))?;
+            .map_err(|_| Failure::Window(index))?;
         for (offset, value) in entry {
             registers.write(Block::Bridge, offset, value);
         }

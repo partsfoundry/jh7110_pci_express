@@ -88,7 +88,7 @@ assert_eq!(brought_up.windows, 3);
 
 // The words `root_port::configure` writes: buses 0, 1 and 1, and the 32-bit range forwarded.
 assert_eq!(root_port::bus_numbers(0), 0x0001_0100);
-assert_eq!(root_port::memory_base_and_limit(port.memory_32_bit), Some(0x3ff0_3800));
+assert_eq!(root_port::memory_base_and_limit(port.memory_32_bit), Ok(0x3ff0_3800));
 ```
 
 ## What is proven

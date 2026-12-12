@@ -42,10 +42,23 @@ fn memory_window_uses_the_next_entry_and_the_memory_interface() {
 
 #[test]
 fn window_encoder_refuses_what_an_entry_cannot_hold() {
-    assert_eq!(bridge::outbound_window(8, 0, 0, 0x1000), None);
-    assert_eq!(bridge::outbound_window(0, 0, 0, 0x800), None);
-    assert_eq!(bridge::outbound_window(0, 0, 0, 0x3000), None);
-    assert_eq!(bridge::outbound_window(0, 0, 0, 0), None);
+    assert_eq!(
+        bridge::outbound_window(8, 0, 0, 0x1000),
+        Err(bridge::Error::EntryOutOfRange)
+    );
+    assert!(bridge::outbound_window(7, 0, 0, 0x1000).is_ok());
+    assert_eq!(
+        bridge::outbound_window(0, 0, 0, 0x800),
+        Err(bridge::Error::SizeBelowMinimum)
+    );
+    assert_eq!(
+        bridge::outbound_window(0, 0, 0, 0),
+        Err(bridge::Error::SizeBelowMinimum)
+    );
+    assert_eq!(
+        bridge::outbound_window(0, 0, 0, 0x3000),
+        Err(bridge::Error::SizeNotPowerOfTwo)
+    );
 }
 
 #[test]
@@ -303,20 +316,41 @@ fn memory_base_and_limit_counts_in_mebibytes() {
         physical_address: 0x3800_0000,
         size_bytes: 0x800_0000,
     });
-    assert_eq!(word, Some(0x3ff0_3800));
+    assert_eq!(word, Ok(0x3ff0_3800));
     assert_eq!(
         root_port::memory_base_and_limit(Window {
-            physical_address: 0x3800_8000,
+            physical_address: 0x3800_0000,
+            size_bytes: 0,
+        }),
+        Err(root_port::Error::Empty)
+    );
+    assert_eq!(
+        root_port::memory_base_and_limit(Window {
+            physical_address: u64::MAX,
             size_bytes: 0x10_0000,
         }),
-        None
+        Err(root_port::Error::EndsAboveFourGibibytes)
     );
     assert_eq!(
         root_port::memory_base_and_limit(Window {
             physical_address: 0xfff0_0000,
             size_bytes: 0x20_0000,
         }),
-        None
+        Err(root_port::Error::EndsAboveFourGibibytes)
+    );
+    assert_eq!(
+        root_port::memory_base_and_limit(Window {
+            physical_address: 0x3800_8000,
+            size_bytes: 0x10_0000,
+        }),
+        Err(root_port::Error::NotAligned)
+    );
+    assert_eq!(
+        root_port::memory_base_and_limit(Window {
+            physical_address: 0x3800_0000,
+            size_bytes: 0x8_0000,
+        }),
+        Err(root_port::Error::NotAligned)
     );
 }
 
@@ -488,7 +522,34 @@ fn a_window_may_end_exactly_at_four_gibibytes() {
             physical_address: 0xfff0_0000,
             size_bytes: 0x10_0000,
         }),
-        Some(0xfff0_fff0)
+        Ok(0xfff0_fff0)
+    );
+}
+
+#[test]
+fn every_refusal_has_its_own_message() {
+    use bridge::Error as Bridge;
+    use root_port::Error as RootPort;
+    assert_eq!(
+        Bridge::EntryOutOfRange.to_string(),
+        "translation entry index is past the outbound table"
+    );
+    assert_eq!(
+        Bridge::SizeBelowMinimum.to_string(),
+        "window size is below the 4 KiB translation minimum"
+    );
+    assert_eq!(
+        Bridge::SizeNotPowerOfTwo.to_string(),
+        "window size is not a power of two"
+    );
+    assert_eq!(RootPort::Empty.to_string(), "memory window is empty");
+    assert_eq!(
+        RootPort::EndsAboveFourGibibytes.to_string(),
+        "memory window ends above 4 GiB"
+    );
+    assert_eq!(
+        RootPort::NotAligned.to_string(),
+        "memory window is not aligned to the 1 MiB granule"
     );
 }
 

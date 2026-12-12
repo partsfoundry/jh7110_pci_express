@@ -12,7 +12,7 @@ fn outbound_window_round_trips_its_size() {
     let processor_physical_address: u64 = kani::any();
     let pci_bus_address: u64 = kani::any();
     let size_bytes: u64 = kani::any();
-    if let Some(entry) = bridge::outbound_window(
+    if let Ok(entry) = bridge::outbound_window(
         index,
         processor_physical_address,
         pci_bus_address,
@@ -47,7 +47,7 @@ fn outbound_window_accepts_every_power_of_two_size() {
     let shift: u32 = kani::any();
     kani::assume(index < bridge::OUTBOUND_ENTRIES);
     kani::assume((12..64).contains(&shift));
-    assert!(bridge::outbound_window(index, kani::any(), kani::any(), 1u64 << shift).is_some());
+    assert!(bridge::outbound_window(index, kani::any(), kani::any(), 1u64 << shift).is_ok());
 }
 
 /// Falsification: replayable `falsifications/verification.bus_numbers_forward_bus_one_only.patch`
@@ -71,7 +71,7 @@ fn memory_base_and_limit_forwards_exactly_the_window() {
         physical_address: kani::any(),
         size_bytes: kani::any(),
     };
-    if let Some(word) = root_port::memory_base_and_limit(window) {
+    if let Ok(word) = root_port::memory_base_and_limit(window) {
         let base = u64::from(word & 0xfff0) << 16;
         let limit = (u64::from(word >> 16 & 0xfff0) << 16) | 0xf_ffff;
         assert_eq!(base, window.physical_address);

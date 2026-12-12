@@ -46,24 +46,53 @@ pub const INPUT_OUTPUT_CLOSED: u32 = 0x0000_00f0;
 /// A base above its limit for the prefetchable word: base `0xfff0_0000`, limit below it.
 pub const PREFETCH_CLOSED: u32 = 0x0000_fff0;
 
-/// **The memory base and limit word that forwards exactly `window`**, or `None` when the window
-/// is empty, crosses 4 GiB, or is not aligned to the 1 MiB granule the word counts in.
-#[must_use]
-pub const fn memory_base_and_limit(window: Window) -> Option<u32> {
+/// Why [`memory_base_and_limit`] refused a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// The window is empty.
+    Empty,
+    /// The window ends above 4 GiB, past what the 32-bit word can express.
+    EndsAboveFourGibibytes,
+    /// The base or the size is not a multiple of the 1 MiB granule the word counts in.
+    NotAligned,
+}
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            Self::Empty => "memory window is empty",
+            Self::EndsAboveFourGibibytes => "memory window ends above 4 GiB",
+            Self::NotAligned => "memory window is not aligned to the 1 MiB granule",
+        })
+    }
+}
+
+impl core::error::Error for Error {}
+
+/// **The memory base and limit word that forwards exactly `window`**, or why it cannot: the window
+/// is empty ([`Error::Empty`]), ends above 4 GiB ([`Error::EndsAboveFourGibibytes`]), or is not
+/// aligned to the 1 MiB granule the word counts in ([`Error::NotAligned`]).
+///
+/// # Errors
+///
+/// [`Error::Empty`], [`Error::EndsAboveFourGibibytes`] and [`Error::NotAligned`], above, checked
+/// in that order.
+pub const fn memory_base_and_limit(window: Window) -> Result<u32, Error> {
     const GRANULE: u64 = 0x10_0000;
     let base = window.physical_address;
-    let Some(end) = base.checked_add(window.size_bytes) else {
-        return None;
+    if window.size_bytes == 0 {
+        return Err(Error::Empty);
+    }
+    let end = match base.checked_add(window.size_bytes) {
+        Some(end) if end <= 0x1_0000_0000 => end,
+        _ => return Err(Error::EndsAboveFourGibibytes),
     };
-    if window.size_bytes == 0
-        || end > 0x1_0000_0000
-        || !base.is_multiple_of(GRANULE)
-        || !window.size_bytes.is_multiple_of(GRANULE)
-    {
-        return None;
+    if !base.is_multiple_of(GRANULE) || !window.size_bytes.is_multiple_of(GRANULE) {
+        return Err(Error::NotAligned);
     }
     let last = end - 1;
-    Some((((last >> 16) as u32 & 0xfff0) << 16) | ((base >> 16) as u32 & 0xfff0))
+    Ok((((last >> 16) as u32 & 0xfff0) << 16) | ((base >> 16) as u32 & 0xfff0))
 }
 
 /// **The bus numbers word**: primary 0, secondary and subordinate [`SECONDARY_BUS`], keeping the
@@ -108,7 +137,7 @@ pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window
     if header_type != HEADER_TYPE_BRIDGE {
         return Configured::NotABridge { header_type };
     }
-    let Some(memory_word) = memory_base_and_limit(memory) else {
+    let Ok(memory_word) = memory_base_and_limit(memory) else {
         return Configured::WindowUnusable;
     };
     let before = access.read32(LOCATION, BUS_NUMBERS_REGISTER);
