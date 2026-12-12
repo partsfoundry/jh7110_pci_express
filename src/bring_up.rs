@@ -143,9 +143,9 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
 /// A link that never comes up is reported in [`BroughtUp::link_up`] rather than as a failure, as
 /// OpenBSD's `stfpcie_attach` carries on past it: the root port itself still answers at
 /// `00:00.0`. The windows are programmed either way, as OpenBSD does; NetBSD skips
-/// `jh7110_pcie_atr_init` when the link is down. Refuses only when a reset does not release
-/// (nothing after it would be reached), the `PERST#` pin is past the controller's pins, or a
-/// window cannot be translated.
+/// `jh7110_pcie_atr_init` when the link is down. Refuses a `PERST#` pin past the controller's 64
+/// pins and a window no translation entry can express before its first write, and after that only
+/// a reset that does not release.
 ///
 /// # Errors
 ///
@@ -157,6 +157,7 @@ pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp,
     {
         return Err(BringUpError::ResetPinOutOfRange { pin });
     }
+    let entries = translation_entries(port)?;
     let glue_base = port.number.system_top_group_controller_base();
     physical_layer_into_pci_express_mode(registers, port.number);
     glue_as_root_port(registers, glue_base);
@@ -174,7 +175,7 @@ pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp,
     }
     registers.wait_milliseconds(RESET_HOLD_MILLISECONDS);
     let (link_up, link_polls, link_status) = poll_link(registers, glue_base);
-    let windows = program_windows(registers, port)?;
+    let windows = program_windows(registers, &entries);
     open_inbound_window(registers);
     Ok(BroughtUp {
         link_up,
@@ -359,30 +360,41 @@ fn poll_link(registers: &mut dyn Registers, glue_base: u32) -> (bool, u32, u32) 
     (link_up, link_polls, link_status)
 }
 
+/// One outbound translation entry's five `(offset, value)` words.
+type Entry = [(u32, u32); 5];
+
 /// Translation entries 0 (configuration), 1 (32-bit memory) and 2 (prefetchable memory, when the
-/// port has it); how many were programmed.
-fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, BringUpError> {
+/// port has it), encoded before the first write so that a refused window leaves the port as it was.
+fn translation_entries(port: &Port) -> Result<[Option<Entry>; 3], BringUpError> {
+    let encode = |index: u32, window: Window, pci: u64| {
+        bridge::outbound_window(index, window.physical_address, pci, window.size_bytes)
+            .map_err(|source| BringUpError::Window { index, source })
+    };
+    let prefetch = match port.prefetch_memory {
+        Some(window) => Some(encode(2, window, window.physical_address)?),
+        None => None,
+    };
+    Ok([
+        Some(encode(0, port.configuration, 0)?),
+        Some(encode(
+            1,
+            port.memory_32_bit,
+            port.memory_32_bit.physical_address,
+        )?),
+        prefetch,
+    ])
+}
+
+/// The words of each translation entry that is present, in order; how many entries were programmed.
+fn program_windows(registers: &mut dyn Registers, entries: &[Option<Entry>; 3]) -> u32 {
     let mut windows = 0;
-    let mut program = |registers: &mut dyn Registers, index: u32, window: Window, pci: u64| {
-        let entry = bridge::outbound_window(index, window.physical_address, pci, window.size_bytes)
-            .map_err(|source| BringUpError::Window { index, source })?;
-        for (offset, value) in entry {
+    for entry in entries.iter().flatten() {
+        for &(offset, value) in entry {
             registers.write(Block::Bridge, offset, value);
         }
         windows += 1;
-        Ok(())
-    };
-    program(registers, 0, port.configuration, 0)?;
-    program(
-        registers,
-        1,
-        port.memory_32_bit,
-        port.memory_32_bit.physical_address,
-    )?;
-    if let Some(window) = port.prefetch_memory {
-        program(registers, 2, window, window.physical_address)?;
     }
-    Ok(windows)
+    windows
 }
 
 /// Inbound entry 0 opened over the first 2^38 bytes of bus addresses, so a device's direct memory

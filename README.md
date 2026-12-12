@@ -47,8 +47,9 @@ device on bus 1 as it finds a device behind any generic ECAM host.
 
 A link that never comes up is not a failure. `bring_up` reports it in `BroughtUp::link_up` and
 still programs the windows, as OpenBSD's driver carries on past it. The root port still answers at
-`00:00.0`, which tells an empty slot from a dead controller. `bring_up` refuses only a reset that
-does not release, or a window that no translation entry can express.
+`00:00.0`, which tells an empty slot from a dead controller. `bring_up` refuses a `PERST#` pin
+past the controller's 64 pins and a window no translation entry can express before its first
+write, and after that only a reset that does not release.
 
 `PortNumber::mainline` gives each port's windows and `PERST#` pin as the upstream device tree and
 StarFive's U-Boot tree give them. A caller that reads a board's tree fills a `Port` itself.

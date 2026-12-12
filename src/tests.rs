@@ -237,6 +237,23 @@ fn a_window_that_is_not_a_power_of_two_is_refused_by_index() {
             source: bridge::Error::SizeNotPowerOfTwo
         })
     );
+    assert!(simulated.events.is_empty());
+}
+
+#[test]
+fn an_unaligned_prefetchable_window_is_refused_before_any_write() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    let mut port = PortNumber::One.mainline();
+    let window = port.prefetch_memory.as_mut().unwrap();
+    window.physical_address += 0x1000;
+    assert_eq!(
+        bring_up(&mut simulated, &port),
+        Err(BringUpError::Window {
+            index: 2,
+            source: bridge::Error::AddressNotAligned
+        })
+    );
+    assert!(simulated.events.is_empty());
 }
 
 #[test]
