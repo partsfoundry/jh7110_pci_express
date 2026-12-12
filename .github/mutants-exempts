@@ -8,3 +8,11 @@
 # refused too, so this list can only shrink by a diff that says why. The old `<file>:<line> #
 # <reason>` form is still read, with a warning, until helpers/mutants_exempts_convert.py in the
 # template rewrites it.
+src/bridge.rs: replace << with >> (2 mutants) # ROOT_PORT_ENABLE and TRANSLATION_ENABLE are 1 << 0, and 1 >> 0 is the same 1
+src/bridge.rs: replace | with ^ in outbound_window (2 mutants) # the address keeps bits 31:12, the size field is bits 6:1 and the enable is bit 0, so no two share a bit
+src/bring_up.rs: replace | with ^ in update # the kept bits are masked by !mask and the new bits by mask, so they never share a bit
+src/bring_up.rs: replace << with >> in drive_reset_pin # DRIVE is 0, and 0 shifted either way is 0
+src/bring_up.rs: replace | with ^ in open_inbound_window # the size field is cleared before INBOUND_SIZE_ORDER, which lies inside that field, is joined
+src/root_port.rs: replace | with ^ in memory_base_and_limit # the limit is bits 31:20 and the base bits 15:4, so they never share a bit
+src/root_port.rs: replace | with ^ in bus_numbers (2 mutants) # the latency timer, subordinate and secondary bus fields are bits 31:24, 23:16 and 15:8, so no two share a bit
+src/root_port.rs: replace | with ^ in configure # memory space enable is bit 1 and bus master enable bit 2, so the two constants never share a bit
