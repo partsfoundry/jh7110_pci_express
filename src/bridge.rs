@@ -143,6 +143,8 @@ pub enum Error {
     SizeBelowMinimum,
     /// The size is not a power of two.
     SizeNotPowerOfTwo,
+    /// The processor address is not a multiple of the size.
+    AddressNotAligned,
 }
 
 impl core::fmt::Display for Error {
@@ -151,6 +153,7 @@ impl core::fmt::Display for Error {
             Self::EntryOutOfRange => "translation entry index is past the outbound table",
             Self::SizeBelowMinimum => "window size is below the 4 KiB translation minimum",
             Self::SizeNotPowerOfTwo => "window size is not a power of two",
+            Self::AddressNotAligned => "processor address is not aligned to the window size",
         })
     }
 }
@@ -164,13 +167,14 @@ impl core::error::Error for Error {}
 /// Entry 0 carries configuration requests and every other entry memory requests, as all three BSD
 /// drivers assign them. Refuses an index past the table ([`Error::EntryOutOfRange`]), a size below
 /// [`MINIMUM_TRANSLATION_BYTES`] ([`Error::SizeBelowMinimum`]) and a size that is not a power of
-/// two ([`Error::SizeNotPowerOfTwo`]). The source address keeps its low 12 bits clear, as the
-/// hardware reads them as the size and enable fields.
+/// two ([`Error::SizeNotPowerOfTwo`]) and a processor address that is not a multiple of the size
+/// ([`Error::AddressNotAligned`]). The processor address must be aligned to the size, so the low 12
+/// bits the hardware reads as the size and enable fields are clear.
 ///
 /// # Errors
 ///
-/// [`Error::EntryOutOfRange`], [`Error::SizeBelowMinimum`] and [`Error::SizeNotPowerOfTwo`],
-/// above, checked in that order.
+/// [`Error::EntryOutOfRange`], [`Error::SizeBelowMinimum`], [`Error::SizeNotPowerOfTwo`] and
+/// [`Error::AddressNotAligned`], above, checked in that order.
 pub const fn outbound_window(
     index: u32,
     processor_physical_address: u64,
@@ -186,6 +190,9 @@ pub const fn outbound_window(
     if !size_bytes.is_power_of_two() {
         return Err(Error::SizeNotPowerOfTwo);
     }
+    if processor_physical_address & (size_bytes - 1) != 0 {
+        return Err(Error::AddressNotAligned);
+    }
     // At most 62, since `size_bytes` is a power of two of at least 4 KiB in a u64: always inside
     // the 6-bit field.
     let size_field = size_bytes.trailing_zeros() - 1;
@@ -195,7 +202,9 @@ pub const fn outbound_window(
     } else {
         INTERFACE_TRANSMIT_RECEIVE
     };
-    let source_low = (processor_physical_address as u32) & !(MINIMUM_TRANSLATION_BYTES as u32 - 1);
+    // An address aligned to a size of at least 4 KiB has its low 12 bits clear, which the size and
+    // enable fields use.
+    let source_low = processor_physical_address as u32;
     Ok([
         (base + OUTBOUND_INTERFACE, interface),
         (

@@ -97,8 +97,11 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
 `falsifications/` that makes it fail at its own assertion, that:
 
 - every outbound window the encoder accepts is an enabled entry whose size field decodes back to
-  the size, whose source address keeps its 4 KiB granule, and whose words stay inside the entry;
-- the encoder accepts every power of two from 4 KiB up as a window size at every entry;
+  the size, whose source address is the processor address, which the encoder accepts only when
+  aligned to the window's size, and whose words stay inside the entry;
+- the encoder accepts every power of two from 4 KiB up as a window size at every entry, at every
+  address aligned to it;
+- the encoder refuses every address that is not aligned to the window's size;
 - the bus numbers word always reads primary 0, secondary 1 and subordinate 1, and keeps the
   latency byte the port reported;
 - every memory base and limit word the crate accepts forwards exactly its window.
@@ -153,7 +156,7 @@ every harness:
 cargo kani
 ```
 
-The four harnesses take about five seconds and peak under 200 megabytes of memory, as
+The five harnesses take about seven seconds and peak under 200 megabytes of memory, as
 `/usr/bin/time -v cargo kani` measured on an x86_64 Linux host. To run one harness, give its full
 path, because `--exact` refuses a bare name:
 
@@ -164,7 +167,7 @@ cargo kani --harness verification::bus_numbers_forward_bus_one_only --exact
 A passing run prints lines that look alarming and mean nothing. Two are warnings: `use of an
 unstable feature` and `Found the following unsupported constructs`. Some checks read
 `Status: UNREACHABLE`, and some lines read `aborting path on assume(false)`, paths Kani discards on
-purpose. The answer is the last line, `Complete - 4 successfully verified harnesses, 0 failures, 4
+purpose. The answer is the last line, `Complete - 5 successfully verified harnesses, 0 failures, 5
 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch

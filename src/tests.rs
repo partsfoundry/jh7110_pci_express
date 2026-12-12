@@ -522,18 +522,31 @@ fn each_port_has_its_own_glue_block_and_physical_layer() {
 }
 
 #[test]
-fn window_encoder_takes_the_smallest_window_and_keeps_only_whole_pages_of_the_source() {
-    let entry = bridge::outbound_window(2, 0x9_8000_0abc, 0x9_8000_0000, 0x1000).unwrap();
+fn window_encoder_takes_the_smallest_window() {
+    let entry = bridge::outbound_window(2, 0x9_8000_1000, 0x9_8000_0000, 0x1000).unwrap();
     assert_eq!(
         entry,
         [
             (0x850, bridge::INTERFACE_TRANSMIT_RECEIVE),
-            (0x840, 0x8000_0000 | (11 << 1) | 1),
+            (0x840, 0x8000_1000 | (11 << 1) | 1),
             (0x844, 0x9),
             (0x848, 0x8000_0000),
             (0x84c, 0x9),
         ]
     );
+}
+
+#[test]
+fn window_encoder_refuses_an_address_not_aligned_to_the_window() {
+    assert_eq!(
+        bridge::outbound_window(2, 0x9_8000_0abc, 0x9_8000_0000, 0x1000),
+        Err(bridge::Error::AddressNotAligned)
+    );
+    assert_eq!(
+        bridge::outbound_window(1, 0x3810_0000, 0x3810_0000, 0x800_0000),
+        Err(bridge::Error::AddressNotAligned)
+    );
+    assert!(bridge::outbound_window(1, 0x3800_0000, 0x3800_0000, 0x800_0000).is_ok());
 }
 
 #[test]
@@ -569,6 +582,10 @@ fn every_refusal_has_its_own_message() {
     assert_eq!(
         Bridge::SizeNotPowerOfTwo.to_string(),
         "window size is not a power of two"
+    );
+    assert_eq!(
+        Bridge::AddressNotAligned.to_string(),
+        "processor address is not aligned to the window size"
     );
     assert_eq!(RootPort::Empty.to_string(), "memory window is empty");
     assert_eq!(

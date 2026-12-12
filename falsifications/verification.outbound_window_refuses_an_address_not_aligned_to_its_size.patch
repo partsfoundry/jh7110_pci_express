@@ -1,0 +1,20 @@
+Falsifies `jh7110_pci_express::verification::outbound_window_refuses_an_address_not_aligned_to_its_size`.
+
+The defect: the alignment check is deleted, so a window whose base is not a multiple of its size is
+encoded over a range the caller did not ask for.
+
+Expected to fail: the harness's assertion that the result is `Err(bridge::Error::AddressNotAligned)`.
+
+diff --git a/src/bridge.rs b/src/bridge.rs
+--- a/src/bridge.rs
++++ b/src/bridge.rs
+@@ -190,9 +190,6 @@ pub const fn outbound_window(
+     if !size_bytes.is_power_of_two() {
+         return Err(Error::SizeNotPowerOfTwo);
+     }
+-    if processor_physical_address & (size_bytes - 1) != 0 {
+-        return Err(Error::AddressNotAligned);
+-    }
+     // At most 62, since `size_bytes` is a power of two of at least 4 KiB in a u64: always inside
+     // the 6-bit field.
+     let size_field = size_bytes.trailing_zeros() - 1;
