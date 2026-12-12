@@ -669,6 +669,23 @@ fn every_refusal_has_its_own_message() {
 }
 
 #[test]
+fn configure_closes_the_prefetchable_window_in_all_64_bits() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    let port = PortNumber::One.mainline();
+    bring_up(&mut simulated, &port).unwrap();
+    simulated.configuration_write(0x28, 1);
+    simulated.configuration_write(0x2c, 0xffff_ffff);
+    configure(&mut simulated, port.memory_32_bit);
+    let low = u64::from(simulated.configuration_read(0x24));
+    let upper_base = u64::from(simulated.configuration_read(0x28));
+    let upper_limit = u64::from(simulated.configuration_read(0x2c));
+    assert_eq!((upper_base, upper_limit), (0, 0));
+    let base = (upper_base << 32) | ((low & 0xfff0) << 16);
+    let limit = (upper_limit << 32) | (low & 0xfff0_0000) | 0xf_ffff;
+    assert!(base > limit);
+}
+
+#[test]
 fn configure_keeps_the_command_bits_and_writes_no_status_bit() {
     use pci_configuration_space::{
         BUS_NUMBERS_REGISTER, COMMAND_REGISTER, ConfigurationAccess, Register,

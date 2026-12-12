@@ -28,8 +28,9 @@ the configuration window decodes as nothing. Three steps change that, in this or
    (ECAM) layout. Entries 1 and 2 map the 32-bit and prefetchable memory ranges one to one. Inbound
    entry 0 lets a device's direct memory access (DMA) reach the first 2^38 bytes of memory.
 3. `root_port::configure` writes bus numbers 0, 1 and 1 and a memory window over the 32-bit range,
-   through configuration space. Firmware does this on a personal computer. Here the root port reads
-   zero bus numbers and forwards nothing until it runs.
+   through configuration space, and closes the I/O and prefetchable windows. Firmware does this on
+   a personal computer. Here the root port reads zero bus numbers and forwards nothing until it
+   runs.
 
 After the third step, a configuration space walker such as `pci_configuration_space` finds the
 device on bus 1 as it finds a device behind any generic ECAM host.
@@ -199,6 +200,9 @@ value. Nothing has run on port 0, on another drive or on another board.
   `stfpinctrl_jh7110_config_pin` clears them when it makes the pin an output.
 - Inbound entry 0's enable bit is never set, so a device's DMA relies on reset or earlier firmware
   leaving the entry enabled, as NetBSD's and FreeBSD's drivers also do.
+- The root port forwards no prefetchable range: `root_port::configure` closes that window, though
+  `bring_up` maps outbound entry 2 over `Port::prefetch_memory`. A device's prefetchable base
+  address registers go in the 32-bit range.
 - The root port forwards one bus. A PCI Express switch behind it would need a subordinate bus
   number above 1.
 - The bridge forwards every device number on bus 1, so one device answers at all 32. A walker reads

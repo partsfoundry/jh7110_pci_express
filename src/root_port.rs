@@ -24,7 +24,7 @@ pub const LOCATION: BusDeviceFunction = match BusDeviceFunction::new(0, 0, 0) {
 pub const SECONDARY_BUS: u8 = 1;
 
 /// The type 1 header's I/O base and limit word (the high half is the secondary status). The aliases
-/// on this and the next two words are OpenBSD's, from `sys/dev/pci/ppbreg.h` (revision 1.6).
+/// on this and the next four words are OpenBSD's, from `sys/dev/pci/ppbreg.h` (revision 1.6).
 #[doc(alias = "PPB_REG_IOSTATUS")]
 pub const INPUT_OUTPUT_BASE_AND_LIMIT: Register<u32> = Register::new(0x1c);
 /// The type 1 header's memory base and limit word.
@@ -33,6 +33,12 @@ pub const MEMORY_BASE_AND_LIMIT: Register<u32> = Register::new(0x20);
 /// The type 1 header's prefetchable memory base and limit word.
 #[doc(alias = "PPB_REG_PREFMEM")]
 pub const PREFETCH_BASE_AND_LIMIT: Register<u32> = Register::new(0x24);
+/// The type 1 header's prefetchable memory base, bits 63:32.
+#[doc(alias = "PPB_REG_PREFBASE_HI32")]
+pub const PREFETCH_BASE_UPPER_32_BITS: Register<u32> = Register::new(0x28);
+/// The type 1 header's prefetchable memory limit, bits 63:32.
+#[doc(alias = "PPB_REG_PREFLIM_HI32")]
+pub const PREFETCH_LIMIT_UPPER_32_BITS: Register<u32> = Register::new(0x2c);
 
 /// The command word and the status word above it, read and written as one dword. The crate's own
 /// `COMMAND_REGISTER` is the command word alone, and a word write would read the status half back and
@@ -43,7 +49,8 @@ const COMMAND_AND_STATUS: Register<u32> = Register::new(0x04);
 /// A base above its limit, which forwards nothing: base `0xf0`, limit `0x00` in the I/O word.
 /// The secondary status half is written zero, which clears nothing, as its bits clear on a one.
 pub const INPUT_OUTPUT_CLOSED: u32 = 0x0000_00f0;
-/// A base above its limit for the prefetchable word: base `0xfff0_0000`, limit below it.
+/// A base above its limit for the prefetchable word: with both upper words zero, the base
+/// `0x0_fff0_0000` lies above the limit `0x0_000f_ffff`.
 pub const PREFETCH_CLOSED: u32 = 0x0000_fff0;
 
 /// Why [`memory_base_and_limit`] refused a window.
@@ -126,9 +133,9 @@ pub enum Configured {
 /// **Configure the root port to forward bus [`SECONDARY_BUS`] and `memory`**, through `access`,
 /// the caller's way into configuration space.
 ///
-/// Writes the bus numbers, the memory window, closes the I/O and prefetchable windows, and turns on
-/// memory decoding and bus mastering, so the base address registers the kernel places behind it are
-/// reachable and the controller behind it can reach memory. Idempotent.
+/// Writes the bus numbers, the memory window, closes the I/O window and the prefetchable window in
+/// all 64 bits, and turns on memory decoding and bus mastering, so the base address registers the
+/// kernel places behind it are reachable and the controller behind it can reach memory. Idempotent.
 pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window) -> Configured {
     if access.read32(LOCATION, VENDOR_ID_REGISTER) & 0xffff == 0xffff {
         return Configured::Absent;
@@ -145,6 +152,8 @@ pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window
     access.write32(LOCATION, MEMORY_BASE_AND_LIMIT, memory_word);
     access.write32(LOCATION, INPUT_OUTPUT_BASE_AND_LIMIT, INPUT_OUTPUT_CLOSED);
     access.write32(LOCATION, PREFETCH_BASE_AND_LIMIT, PREFETCH_CLOSED);
+    access.write32(LOCATION, PREFETCH_BASE_UPPER_32_BITS, 0);
+    access.write32(LOCATION, PREFETCH_LIMIT_UPPER_32_BITS, 0);
     let command = access.read32(LOCATION, COMMAND_AND_STATUS) & 0xffff;
     access.write32(
         LOCATION,
