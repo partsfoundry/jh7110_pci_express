@@ -18,4 +18,6 @@ What a run is:
    not against the stranger.
 4. Record the date on the line below.
 
-Last run: none
+Last run: 2026-12-12
+
+Result of that run: every README command worked, after installing a C linker the README does not name. The report is [docs/stranger-test-run-2026-12-12.md](stranger-test-run-2026-12-12.md); its findings are listed there, and those filed as issues are #5, #6 and #7.
