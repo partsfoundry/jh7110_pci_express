@@ -67,6 +67,12 @@ pub struct BroughtUp {
 pub enum BringUpError {
     /// A reset did not release.
     ClocksAndResets,
+    /// The port's `PERST#` pin is not below [`general_purpose_input_output::PINS`].
+    #[non_exhaustive]
+    ResetPinOutOfRange {
+        /// The pin the port named.
+        pin: u32,
+    },
     /// A window cannot be expressed as a translation entry.
     #[non_exhaustive]
     Window {
@@ -81,6 +87,10 @@ impl core::fmt::Display for BringUpError {
     fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::ClocksAndResets => formatter.write_str("a reset of the port did not release"),
+            Self::ResetPinOutOfRange { pin } => write!(
+                formatter,
+                "reset pin {pin} is past the 64 pins of the system pin controller"
+            ),
             Self::Window { index, .. } => write!(
                 formatter,
                 "outbound translation entry {index} cannot hold its window"
@@ -92,7 +102,7 @@ impl core::fmt::Display for BringUpError {
 impl core::error::Error for BringUpError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::ClocksAndResets => None,
+            Self::ClocksAndResets | Self::ResetPinOutOfRange { .. } => None,
             Self::Window { source, .. } => Some(source),
         }
     }
@@ -134,12 +144,19 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
 /// OpenBSD's `stfpcie_attach` carries on past it: the root port itself still answers at
 /// `00:00.0`. The windows are programmed either way, as OpenBSD does; NetBSD skips
 /// `jh7110_pcie_atr_init` when the link is down. Refuses only when a reset does not release
-/// (nothing after it would be reached) or a window cannot be translated.
+/// (nothing after it would be reached), the `PERST#` pin is past the controller's pins, or a
+/// window cannot be translated.
 ///
 /// # Errors
 ///
-/// [`BringUpError::ClocksAndResets`] and [`BringUpError::Window`], above.
+/// [`BringUpError::ResetPinOutOfRange`], [`BringUpError::ClocksAndResets`] and
+/// [`BringUpError::Window`], above.
 pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp, BringUpError> {
+    if let Some(pin) = port.reset_pin
+        && pin >= general_purpose_input_output::PINS
+    {
+        return Err(BringUpError::ResetPinOutOfRange { pin });
+    }
     let glue_base = port.number.system_top_group_controller_base();
     physical_layer_into_pci_express_mode(registers, port.number);
     glue_as_root_port(registers, glue_base);

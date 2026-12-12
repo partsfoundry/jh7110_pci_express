@@ -251,6 +251,15 @@ fn a_bring_up_error_describes_only_its_own_level_and_hands_back_its_source() {
         "outbound translation entry 1 cannot hold its window"
     );
     assert_eq!(
+        BringUpError::ResetPinOutOfRange { pin: 70 }.to_string(),
+        "reset pin 70 is past the 64 pins of the system pin controller"
+    );
+    assert!(
+        BringUpError::ResetPinOutOfRange { pin: 70 }
+            .source()
+            .is_none()
+    );
+    assert_eq!(
         BringUpError::ClocksAndResets.to_string(),
         "a reset of the port did not release"
     );
@@ -259,6 +268,50 @@ fn a_bring_up_error_describes_only_its_own_level_and_hands_back_its_source() {
         Some("window size is not a power of two")
     );
     assert!(BringUpError::ClocksAndResets.source().is_none());
+}
+
+#[test]
+fn a_reset_pin_the_controller_does_not_have_is_refused_before_any_access() {
+    for pin in [64, 70, u32::MAX] {
+        let mut simulated = Simulated::new(PortNumber::One);
+        let mut port = PortNumber::One.mainline();
+        port.reset_pin = Some(pin);
+        assert_eq!(
+            bring_up(&mut simulated, &port),
+            Err(BringUpError::ResetPinOutOfRange { pin })
+        );
+        assert!(simulated.events.is_empty());
+    }
+}
+
+#[test]
+fn the_last_reset_pin_the_controller_has_lands_in_the_top_byte() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    for word in [0x3c, 0x7c] {
+        simulated
+            .words
+            .insert((Block::GeneralPurposeInputOutput, word), 0xffff_ffff);
+    }
+    let mut port = PortNumber::One.mainline();
+    port.reset_pin = Some(63);
+    bring_up(&mut simulated, &port).unwrap();
+    let pin_writes: Vec<(u32, u32)> = simulated
+        .events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::Write(Block::GeneralPurposeInputOutput, offset, value) => Some((offset, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        pin_writes,
+        [
+            (0x7c, 0x80ff_ffff),
+            (0x3c, 0xc0ff_ffff),
+            (0x7c, 0x81ff_ffff),
+            (0x3c, 0xc0ff_ffff),
+        ]
+    );
 }
 
 #[test]
