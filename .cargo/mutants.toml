@@ -1,0 +1,3 @@
+# The proof module compiles only under cfg(kani), so a cargo test run never reaches it and every
+# mutant in it survives. proofs.yml is what tests it.
+exclude_globs = ["src/verification.rs"]
