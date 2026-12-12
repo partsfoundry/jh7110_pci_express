@@ -131,7 +131,11 @@ crate documentation says which one the code follows.
 ## Build, test and prove
 
 You need `git` and a Rust toolchain installed with [rustup](https://rustup.rs), at or above the
-minimum version at the foot of this page. Get the source and build from its top directory:
+minimum version at the foot of this page. `cargo test` also needs a C linker, which rustup does not
+install: on Debian or Ubuntu, `apt install build-essential`; on macOS, `xcode-select --install`.
+`cargo build` of the library needs none. The build needs network access: it fetches the
+`pci_configuration_space` dependency from its GitHub repository at the revision `Cargo.toml` pins.
+Get the source and build from its top directory:
 
 ```sh
 git clone https://github.com/partsfoundry/jh7110_pci_express
@@ -175,7 +179,11 @@ total.`, and `cargo kani` exits 0.
 ### Running one falsification patch
 
 Each file in `falsifications/` applies a small defect that turns its harness red. Apply one from
-the top directory of a git checkout and confirm the proof fails. Then revert it:
+the top directory of a git checkout and confirm the proof fails. Then revert it.
+
+A patch's file name gives its harness: drop `.patch` and replace the first `.` with `::`, so
+`verification.bus_numbers_forward_bus_one_only.patch` is the harness
+`verification::bus_numbers_forward_bus_one_only`. The commands for that patch:
 
 ```sh
 git apply -p1 falsifications/verification.bus_numbers_forward_bus_one_only.patch
