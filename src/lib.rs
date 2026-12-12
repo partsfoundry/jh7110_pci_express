@@ -52,7 +52,7 @@ mod port;
 pub mod root_port;
 
 pub use bring_up::{
-    Block, BroughtUp, Failure, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS,
+    Block, BringUpError, BroughtUp, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS,
     RESET_HOLD_MILLISECONDS, Registers, bring_up,
 };
 pub use port::{

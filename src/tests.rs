@@ -2,7 +2,7 @@ use pci_configuration_space::{BusDeviceFunction, Function, HEADER_TYPE_BRIDGE, w
 
 use crate::simulation::{Event, NON_VOLATILE_MEMORY_EXPRESS_CLASS, Simulated};
 use crate::{
-    Block, Failure, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS, PortNumber, Window, bridge,
+    Block, BringUpError, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS, PortNumber, Window, bridge,
     bring_up, glue, root_port,
 };
 
@@ -215,7 +215,7 @@ fn a_stuck_reset_stops_before_the_fundamental_reset() {
     simulated.resets_stick = true;
     assert_eq!(
         bring_up(&mut simulated, &PortNumber::One.mainline()),
-        Err(Failure::ClocksAndResets)
+        Err(BringUpError::ClocksAndResets)
     );
     assert!(
         !simulated
@@ -230,7 +230,35 @@ fn a_window_that_is_not_a_power_of_two_is_refused_by_index() {
     let mut simulated = Simulated::new(PortNumber::One);
     let mut port = PortNumber::One.mainline();
     port.memory_32_bit.size_bytes = 0x600_0000;
-    assert_eq!(bring_up(&mut simulated, &port), Err(Failure::Window(1)));
+    assert_eq!(
+        bring_up(&mut simulated, &port),
+        Err(BringUpError::Window {
+            index: 1,
+            source: bridge::Error::SizeNotPowerOfTwo
+        })
+    );
+}
+
+#[test]
+fn a_bring_up_error_describes_only_its_own_level_and_hands_back_its_source() {
+    use core::error::Error as _;
+    let window = BringUpError::Window {
+        index: 1,
+        source: bridge::Error::SizeNotPowerOfTwo,
+    };
+    assert_eq!(
+        window.to_string(),
+        "outbound translation entry 1 cannot hold its window"
+    );
+    assert_eq!(
+        BringUpError::ClocksAndResets.to_string(),
+        "a reset of the port did not release"
+    );
+    assert_eq!(
+        window.source().map(ToString::to_string).as_deref(),
+        Some("window size is not a power of two")
+    );
+    assert!(BringUpError::ClocksAndResets.source().is_none());
 }
 
 #[test]

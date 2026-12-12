@@ -63,11 +63,39 @@ pub struct BroughtUp {
 
 /// Why [`bring_up`] stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Failure {
+#[non_exhaustive]
+pub enum BringUpError {
     /// A reset did not release.
     ClocksAndResets,
-    /// A window cannot be expressed as a translation entry: the entry's index.
-    Window(u32),
+    /// A window cannot be expressed as a translation entry.
+    #[non_exhaustive]
+    Window {
+        /// The outbound translation entry: 0 configuration, 1 32-bit memory, 2 prefetchable memory.
+        index: u32,
+        /// Why the encoder refused it.
+        source: bridge::Error,
+    },
+}
+
+impl core::fmt::Display for BringUpError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::ClocksAndResets => formatter.write_str("a reset of the port did not release"),
+            Self::Window { index, .. } => write!(
+                formatter,
+                "outbound translation entry {index} cannot hold its window"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for BringUpError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::ClocksAndResets => None,
+            Self::Window { source, .. } => Some(source),
+        }
+    }
 }
 
 fn update(registers: &mut dyn Registers, block: Block, offset: u32, mask: u32, value: u32) {
@@ -110,13 +138,13 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
 ///
 /// # Errors
 ///
-/// [`Failure::ClocksAndResets`] and [`Failure::Window`], above.
-pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp, Failure> {
+/// [`BringUpError::ClocksAndResets`] and [`BringUpError::Window`], above.
+pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp, BringUpError> {
     let glue_base = port.number.system_top_group_controller_base();
     physical_layer_into_pci_express_mode(registers, port.number);
     glue_as_root_port(registers, glue_base);
     if !registers.enable_clocks_and_resets(port.number) {
-        return Err(Failure::ClocksAndResets);
+        return Err(BringUpError::ClocksAndResets);
     }
     if let Some(pin) = port.reset_pin {
         drive_reset_pin(registers, pin, true);
@@ -316,11 +344,11 @@ fn poll_link(registers: &mut dyn Registers, glue_base: u32) -> (bool, u32, u32) 
 
 /// Translation entries 0 (configuration), 1 (32-bit memory) and 2 (prefetchable memory, when the
 /// port has it); how many were programmed.
-fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, Failure> {
+fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, BringUpError> {
     let mut windows = 0;
     let mut program = |registers: &mut dyn Registers, index: u32, window: Window, pci: u64| {
         let entry = bridge::outbound_window(index, window.physical_address, pci, window.size_bytes)
-            .map_err(|_| Failure::Window(index))?;
+            .map_err(|source| BringUpError::Window { index, source })?;
         for (offset, value) in entry {
             registers.write(Block::Bridge, offset, value);
         }
