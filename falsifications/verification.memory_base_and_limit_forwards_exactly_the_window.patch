@@ -1,0 +1,18 @@
+Falsifies `jh7110_pci_express::verification::memory_base_and_limit_forwards_exactly_the_window`.
+
+The defect: a window whose size is not a whole number of 1 MiB granules is accepted, and the
+limit word rounds it, so the root port forwards memory past the end of the range.
+
+Expected to fail: the harness's assertion that the decoded limit ends exactly at the window's end.
+
+diff --git a/src/root_port.rs b/src/root_port.rs
+--- a/src/root_port.rs
++++ b/src/root_port.rs
+@@ -58,7 +58,6 @@
+     if window.size_bytes == 0
+         || end > 0x1_0000_0000
+         || !base.is_multiple_of(GRANULE)
+-        || !window.size_bytes.is_multiple_of(GRANULE)
+     {
+         return None;
+     }
