@@ -99,8 +99,8 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
 `falsifications/` that makes it fail at its own assertion, that:
 
 - every outbound window the encoder accepts is an enabled entry whose size field decodes back to
-  the size, whose source address is the processor address, which the encoder accepts only when
-  aligned to the window's size, and whose words stay inside the entry;
+  the size, whose source is the processor address (accepted only when aligned to the size), and
+  whose words stay inside the entry;
 - the encoder accepts every power of two from 4 KiB up as a window size at every entry, at every
   address aligned to it;
 - the encoder refuses every address that is not aligned to the window's size;
@@ -158,7 +158,7 @@ every harness:
 cargo kani
 ```
 
-The five harnesses take about seven seconds and peak under 200 megabytes of memory, as
+The five harnesses take about six seconds and peak under 200 megabytes of memory, as
 `/usr/bin/time -v cargo kani` measured on an x86_64 Linux host. To run one harness, give its full
 path, because `--exact` refuses a bare name:
 
