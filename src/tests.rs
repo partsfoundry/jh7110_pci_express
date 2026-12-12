@@ -250,7 +250,7 @@ fn an_unaligned_prefetchable_window_is_refused_before_any_write() {
         bring_up(&mut simulated, &port),
         Err(BringUpError::Window {
             index: 2,
-            source: bridge::Error::AddressNotAligned
+            source: bridge::Error::PhysicalAddressNotAligned
         })
     );
     assert!(simulated.events.is_empty());
@@ -607,14 +607,14 @@ fn window_encoder_takes_the_smallest_window() {
 }
 
 #[test]
-fn window_encoder_refuses_an_address_not_aligned_to_the_window() {
+fn window_encoder_refuses_a_physical_address_not_aligned_to_the_window() {
     assert_eq!(
         bridge::outbound_window(2, 0x9_8000_0abc, 0x9_8000_0000, 0x1000),
-        Err(bridge::Error::AddressNotAligned)
+        Err(bridge::Error::PhysicalAddressNotAligned)
     );
     assert_eq!(
         bridge::outbound_window(1, 0x3810_0000, 0x3810_0000, 0x800_0000),
-        Err(bridge::Error::AddressNotAligned)
+        Err(bridge::Error::PhysicalAddressNotAligned)
     );
     assert!(bridge::outbound_window(1, 0x3800_0000, 0x3800_0000, 0x800_0000).is_ok());
 }
@@ -654,7 +654,7 @@ fn every_refusal_has_its_own_message() {
         "window size is not a power of two"
     );
     assert_eq!(
-        Bridge::AddressNotAligned.to_string(),
+        Bridge::PhysicalAddressNotAligned.to_string(),
         "processor address is not aligned to the window size"
     );
     assert_eq!(RootPort::Empty.to_string(), "memory window is empty");

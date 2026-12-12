@@ -46,23 +46,23 @@ fn outbound_window_accepts_every_power_of_two_size() {
     let shift: u32 = kani::any();
     kani::assume(index < bridge::OUTBOUND_ENTRIES);
     kani::assume((12..64).contains(&shift));
-    let address = kani::any::<u64>() & !((1u64 << shift) - 1);
-    assert!(bridge::outbound_window(index, address, kani::any(), 1u64 << shift).is_ok());
+    let physical_address = kani::any::<u64>() & !((1u64 << shift) - 1);
+    assert!(bridge::outbound_window(index, physical_address, kani::any(), 1u64 << shift).is_ok());
 }
 
-/// Falsification: replayable `falsifications/verification.outbound_window_refuses_an_address_not_aligned_to_its_size.patch`
+/// Falsification: replayable `falsifications/verification.outbound_window_refuses_a_physical_address_not_aligned_to_its_size.patch`
 /// An address that is not a multiple of the window's size is refused at every index.
 #[kani::proof]
-fn outbound_window_refuses_an_address_not_aligned_to_its_size() {
+fn outbound_window_refuses_a_physical_address_not_aligned_to_its_size() {
     let index: u32 = kani::any();
     let shift: u32 = kani::any();
-    let address: u64 = kani::any();
+    let physical_address: u64 = kani::any();
     kani::assume(index < bridge::OUTBOUND_ENTRIES);
     kani::assume((12..64).contains(&shift));
-    kani::assume(address & ((1u64 << shift) - 1) != 0);
+    kani::assume(physical_address & ((1u64 << shift) - 1) != 0);
     assert_eq!(
-        bridge::outbound_window(index, address, kani::any(), 1u64 << shift),
-        Err(bridge::Error::AddressNotAligned)
+        bridge::outbound_window(index, physical_address, kani::any(), 1u64 << shift),
+        Err(bridge::Error::PhysicalAddressNotAligned)
     );
 }
 

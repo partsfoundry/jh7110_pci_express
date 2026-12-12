@@ -144,7 +144,7 @@ pub enum Error {
     /// The size is not a power of two.
     SizeNotPowerOfTwo,
     /// The processor address is not a multiple of the size.
-    AddressNotAligned,
+    PhysicalAddressNotAligned,
 }
 
 impl core::fmt::Display for Error {
@@ -153,7 +153,9 @@ impl core::fmt::Display for Error {
             Self::EntryOutOfRange => "translation entry index is past the outbound table",
             Self::SizeBelowMinimum => "window size is below the 4 KiB translation minimum",
             Self::SizeNotPowerOfTwo => "window size is not a power of two",
-            Self::AddressNotAligned => "processor address is not aligned to the window size",
+            Self::PhysicalAddressNotAligned => {
+                "processor address is not aligned to the window size"
+            }
         })
     }
 }
@@ -168,13 +170,13 @@ impl core::error::Error for Error {}
 /// drivers assign them. Refuses an index past the table ([`Error::EntryOutOfRange`]), a size below
 /// [`MINIMUM_TRANSLATION_BYTES`] ([`Error::SizeBelowMinimum`]) and a size that is not a power of
 /// two ([`Error::SizeNotPowerOfTwo`]) and a processor address that is not a multiple of the size
-/// ([`Error::AddressNotAligned`]). The processor address must be aligned to the size, so the low 12
-/// bits the hardware reads as the size and enable fields are clear.
+/// ([`Error::PhysicalAddressNotAligned`]). The processor address must be aligned to the size, so the
+/// low 12 bits the hardware reads as the size and enable fields are clear.
 ///
 /// # Errors
 ///
 /// [`Error::EntryOutOfRange`], [`Error::SizeBelowMinimum`], [`Error::SizeNotPowerOfTwo`] and
-/// [`Error::AddressNotAligned`], above, checked in that order.
+/// [`Error::PhysicalAddressNotAligned`], above, checked in that order.
 pub const fn outbound_window(
     index: u32,
     processor_physical_address: u64,
@@ -191,7 +193,7 @@ pub const fn outbound_window(
         return Err(Error::SizeNotPowerOfTwo);
     }
     if processor_physical_address & (size_bytes - 1) != 0 {
-        return Err(Error::AddressNotAligned);
+        return Err(Error::PhysicalAddressNotAligned);
     }
     // At most 62, since `size_bytes` is a power of two of at least 4 KiB in a u64: always inside
     // the 6-bit field.
