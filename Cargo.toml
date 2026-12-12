@@ -6,6 +6,9 @@ rust-version = "1.88"
 description = "StarFive JH7110 PCI Express root complex logic: the PLDA XpressRICH bridge, the StarFive glue and the bring-up sequence"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/partsfoundry/jh7110_pci_express"
+readme = "README.md"
+keywords = ["no-std", "pcie", "jh7110", "starfive", "risc-v"]
+categories = ["no-std", "no-std::no-alloc", "embedded", "hardware-support"]
 publish = false
 
 # no_std for a kernel, std for host tests. This crate owns register offsets, bit positions, the
