@@ -10,7 +10,10 @@ fn walk_all(simulated: &mut Simulated) -> Vec<Function> {
     walk(simulated, 0, 2).collect()
 }
 
-fn configure(simulated: &mut Simulated, memory: Window) -> root_port::Configured {
+fn configure(
+    simulated: &mut Simulated,
+    memory: Window,
+) -> Result<root_port::Forwarding, root_port::ConfigureError> {
     root_port::configure(simulated, memory)
 }
 
@@ -347,14 +350,9 @@ fn the_non_volatile_memory_express_controller_is_hidden_until_the_root_port_forw
     assert_eq!(before.len(), 1, "only the root port, with zero bus numbers");
     assert_eq!(before[0].vendor_id(), 0x1556);
 
-    let configured = configure(&mut simulated, port.memory_32_bit);
-    assert_eq!(
-        configured,
-        root_port::Configured::Forwarding {
-            bus_numbers: 0x0001_0100,
-            memory_base_and_limit: 0x3ff0_3800,
-        }
-    );
+    let forwarding = configure(&mut simulated, port.memory_32_bit).unwrap();
+    assert_eq!(forwarding.bus_numbers(), 0x0001_0100);
+    assert_eq!(forwarding.memory_base_and_limit(), 0x3ff0_3800);
 
     let after = walk_all(&mut simulated);
     assert_eq!(after.len(), 2);
@@ -376,7 +374,7 @@ fn the_non_volatile_memory_express_bar_sizes_through_the_configured_port() {
     let mut simulated = Simulated::new(PortNumber::One);
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
-    configure(&mut simulated, port.memory_32_bit);
+    configure(&mut simulated, port.memory_32_bit).unwrap();
     let bar0 = BusDeviceFunction::new(1, 0, 0).unwrap().ecam_offset() + 0x10;
     simulated.configuration_write(bar0, 0xffff_ffff);
     let sized = simulated.configuration_read(bar0);
@@ -389,7 +387,7 @@ fn configure_refuses_an_absent_root_port() {
     let port = PortNumber::One.mainline();
     assert_eq!(
         configure(&mut simulated, port.memory_32_bit),
-        root_port::Configured::Absent
+        Err(root_port::ConfigureError::Absent)
     );
 }
 
@@ -404,7 +402,7 @@ fn configure_refuses_a_window_the_word_cannot_express() {
     };
     assert_eq!(
         configure(&mut simulated, above_four_gibibytes),
-        root_port::Configured::WindowUnusable
+        Err(root_port::ConfigureError::WindowUnusable)
     );
 }
 
@@ -666,6 +664,18 @@ fn every_refusal_has_its_own_message() {
         RootPort::NotAligned.to_string(),
         "memory window is not aligned to the 1 MiB granule"
     );
+    assert_eq!(
+        root_port::ConfigureError::Absent.to_string(),
+        "root port answered no vendor: configuration space is not decoding"
+    );
+    assert_eq!(
+        root_port::ConfigureError::NotABridge { header_type: 0 }.to_string(),
+        "root port has header type 0, not a bridge's type 1"
+    );
+    assert_eq!(
+        root_port::ConfigureError::WindowUnusable.to_string(),
+        "memory window cannot be expressed in the memory base and limit word"
+    );
 }
 
 #[test]
@@ -675,7 +685,7 @@ fn configure_closes_the_prefetchable_window_in_all_64_bits() {
     bring_up(&mut simulated, &port).unwrap();
     simulated.configuration_write(0x28, 1);
     simulated.configuration_write(0x2c, 0xffff_ffff);
-    configure(&mut simulated, port.memory_32_bit);
+    configure(&mut simulated, port.memory_32_bit).unwrap();
     let low = u64::from(simulated.configuration_read(0x24));
     let upper_base = u64::from(simulated.configuration_read(0x28));
     let upper_limit = u64::from(simulated.configuration_read(0x2c));
@@ -722,10 +732,7 @@ fn configure_keeps_the_command_bits_and_writes_no_status_bit() {
         },
     );
     let writes = access.0;
-    assert!(matches!(
-        configured,
-        root_port::Configured::Forwarding { .. }
-    ));
+    assert!(configured.is_ok());
     assert_eq!(
         writes.last(),
         Some(&(COMMAND_REGISTER.offset(), 0x0000_0006))

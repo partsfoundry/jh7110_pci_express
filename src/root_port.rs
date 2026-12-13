@@ -109,19 +109,36 @@ pub const fn bus_numbers(before: u32) -> u32 {
     (before & 0xff00_0000) | ((SECONDARY_BUS as u32) << 16) | ((SECONDARY_BUS as u32) << 8)
 }
 
-/// What [`configure`] found and wrote.
+/// **What [`configure`] wrote and read back**: the port forwards bus [`SECONDARY_BUS`] and the
+/// memory window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Configured {
-    /// The port now forwards bus [`SECONDARY_BUS`] and the memory window.
-    Forwarding {
-        /// The bus numbers word as read back.
-        bus_numbers: u32,
-        /// The memory base and limit word as read back.
-        memory_base_and_limit: u32,
-    },
+pub struct Forwarding {
+    bus_numbers: u32,
+    memory_base_and_limit: u32,
+}
+
+impl Forwarding {
+    /// The bus numbers word as read back.
+    #[must_use]
+    pub const fn bus_numbers(&self) -> u32 {
+        self.bus_numbers
+    }
+
+    /// The memory base and limit word as read back.
+    #[must_use]
+    pub const fn memory_base_and_limit(&self) -> u32 {
+        self.memory_base_and_limit
+    }
+}
+
+/// Why [`configure`] refused, before it wrote anything.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum ConfigureError {
     /// `00:00.0` answered no vendor: configuration space is not decoding.
     Absent,
     /// `00:00.0` is not a type 1 header, so it is not the root port this driver configures.
+    #[non_exhaustive]
     NotABridge {
         /// The header type, multifunction bit masked.
         header_type: u8,
@@ -130,22 +147,83 @@ pub enum Configured {
     WindowUnusable,
 }
 
+impl core::fmt::Display for ConfigureError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Absent => {
+                f.write_str("root port answered no vendor: configuration space is not decoding")
+            }
+            Self::NotABridge { header_type } => {
+                write!(
+                    f,
+                    "root port has header type {header_type}, not a bridge's type 1"
+                )
+            }
+            Self::WindowUnusable => {
+                f.write_str("memory window cannot be expressed in the memory base and limit word")
+            }
+        }
+    }
+}
+
+impl core::error::Error for ConfigureError {}
+
 /// **Configure the root port to forward bus [`SECONDARY_BUS`] and `memory`**, through `access`,
 /// the caller's way into configuration space.
 ///
 /// Writes the bus numbers, the memory window, closes the I/O window and the prefetchable window in
 /// all 64 bits, and turns on memory decoding and bus mastering, so the base address registers the
 /// kernel places behind it are reachable and the controller behind it can reach memory. Idempotent.
-pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window) -> Configured {
+///
+/// A refusal writes nothing: every check reads before the first write.
+///
+/// # Errors
+///
+/// [`ConfigureError::Absent`], [`ConfigureError::NotABridge`] and
+/// [`ConfigureError::WindowUnusable`], checked in that order.
+///
+/// # Examples
+///
+/// ```
+/// use jh7110_pci_express::root_port::ConfigureError;
+/// use jh7110_pci_express::{PortNumber, root_port};
+/// use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
+///
+/// struct RootPort(std::collections::HashMap<u32, u32>);
+///
+/// impl ConfigurationAccess for RootPort {
+///     fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
+///         self.0.get(&register.offset()).copied().unwrap_or(0)
+///     }
+///
+///     fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
+///         self.0.insert(register.offset(), value);
+///     }
+/// }
+///
+/// # fn main() -> Result<(), ConfigureError> {
+/// let mut port = RootPort(std::collections::HashMap::new());
+/// port.0.insert(0x00, 0x0000_1556);
+/// port.0.insert(0x0c, 0x0001_0000);
+/// let forwarding = root_port::configure(&mut port, PortNumber::One.mainline().memory_32_bit)?;
+/// assert_eq!(forwarding.bus_numbers(), 0x0001_0100);
+/// assert_eq!(forwarding.memory_base_and_limit(), 0x3ff0_3800);
+/// # Ok(())
+/// # }
+/// ```
+pub fn configure<A: ConfigurationAccess + ?Sized>(
+    access: &mut A,
+    memory: Window,
+) -> Result<Forwarding, ConfigureError> {
     if access.read32(LOCATION, VENDOR_ID_REGISTER) & 0xffff == 0xffff {
-        return Configured::Absent;
+        return Err(ConfigureError::Absent);
     }
     let header_type = header_type(LOCATION, access);
     if header_type != HEADER_TYPE_BRIDGE {
-        return Configured::NotABridge { header_type };
+        return Err(ConfigureError::NotABridge { header_type });
     }
     let Ok(memory_word) = memory_base_and_limit(memory) else {
-        return Configured::WindowUnusable;
+        return Err(ConfigureError::WindowUnusable);
     };
     let before = access.read32(LOCATION, BUS_NUMBERS_REGISTER);
     access.write32(LOCATION, BUS_NUMBERS_REGISTER, bus_numbers(before));
@@ -160,8 +238,8 @@ pub fn configure<A: ConfigurationAccess + ?Sized>(access: &mut A, memory: Window
         COMMAND_AND_STATUS,
         command | u32::from(COMMAND_MEMORY_SPACE_ENABLE | COMMAND_BUS_MASTER_ENABLE),
     );
-    Configured::Forwarding {
+    Ok(Forwarding {
         bus_numbers: access.read32(LOCATION, BUS_NUMBERS_REGISTER),
         memory_base_and_limit: access.read32(LOCATION, MEMORY_BASE_AND_LIMIT),
-    }
+    })
 }
