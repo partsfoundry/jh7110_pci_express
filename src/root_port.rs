@@ -154,7 +154,7 @@ impl core::fmt::Display for ConfigureError {
                 .write_str("root port answered no vendor: configuration space is not decoding"),
             Self::NotABridge { header_type } => {
                 write!(
-                    f,
+                    formatter,
                     "root port has header type {header_type}, not a bridge's type 1"
                 )
             }
