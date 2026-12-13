@@ -20,7 +20,13 @@ pub const LOW: u32 = 0;
 /// The output value for a high pin, the 1 `stfpinctrl_jh7110_set_pin` writes.
 pub const HIGH: u32 = 1;
 
-/// The word offset from a first word and the bit shift of `pin`'s byte.
+/// How many pins the controller has: 64, as OpenBSD's `stfpinctrl.c` (revision 1.4) counts them in
+/// `GPIO_NUM_PINS`.
+#[doc(alias = "GPIO_NUM_PINS")]
+pub const PINS: u32 = 64;
+
+/// The word offset from a first word and the bit shift of `pin`'s byte. It takes a pin below
+/// [`PINS`]; a larger pin lands in a word of another register.
 #[must_use]
 pub const fn word_and_shift(pin: u32) -> (u32, u32) {
     (4 * (pin / 4), 8 * (pin % 4))

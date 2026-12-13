@@ -133,26 +133,67 @@ pub const INBOUND_SIZE_ORDER: u32 = 0x25 << 1;
 /// The smallest window an entry translates: 4 KiB, the granule its source address keeps.
 pub const MINIMUM_TRANSLATION_BYTES: u64 = 0x1000;
 
+/// Why [`outbound_window`] refused a window.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
+pub enum Error {
+    /// The entry index is not below [`OUTBOUND_ENTRIES`].
+    EntryOutOfRange,
+    /// The size is below [`MINIMUM_TRANSLATION_BYTES`].
+    SizeBelowMinimum,
+    /// The size is not a power of two.
+    SizeNotPowerOfTwo,
+    /// The processor address is not a multiple of the size.
+    PhysicalAddressNotAligned,
+}
+
+impl core::fmt::Display for Error {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        formatter.write_str(match self {
+            Self::EntryOutOfRange => "translation entry index is past the outbound table",
+            Self::SizeBelowMinimum => "window size is below the 4 KiB translation minimum",
+            Self::SizeNotPowerOfTwo => "window size is not a power of two",
+            Self::PhysicalAddressNotAligned => {
+                "processor address is not aligned to the window size"
+            }
+        })
+    }
+}
+
+impl core::error::Error for Error {}
+
 /// **One outbound translation entry's five words**, as `(offset, value)` pairs in the order
 /// FreeBSD's `jh7110_pcie_set_atr` writes them, for entry `index` mapping `size_bytes` of the
 /// processor's address space at `processor_physical_address` onto `pci_bus_address`.
 ///
 /// Entry 0 carries configuration requests and every other entry memory requests, as all three BSD
-/// drivers assign them. Refuses (`None`) an index past the table, a size that is not a power of two
-/// of at least [`MINIMUM_TRANSLATION_BYTES`]. The source address keeps its low 12 bits clear, as
-/// the hardware reads them as the size and enable fields.
-#[must_use]
+/// drivers assign them. Refuses an index past the table ([`Error::EntryOutOfRange`]), a size below
+/// [`MINIMUM_TRANSLATION_BYTES`] ([`Error::SizeBelowMinimum`]) and a size that is not a power of
+/// two ([`Error::SizeNotPowerOfTwo`]) and a processor address that is not a multiple of the size
+/// ([`Error::PhysicalAddressNotAligned`]). The processor address must be aligned to the size, so the
+/// low 12 bits the hardware reads as the size and enable fields are clear.
+///
+/// # Errors
+///
+/// [`Error::EntryOutOfRange`], [`Error::SizeBelowMinimum`], [`Error::SizeNotPowerOfTwo`] and
+/// [`Error::PhysicalAddressNotAligned`], above, checked in that order.
 pub const fn outbound_window(
     index: u32,
     processor_physical_address: u64,
     pci_bus_address: u64,
     size_bytes: u64,
-) -> Option<[(u32, u32); 5]> {
-    if index >= OUTBOUND_ENTRIES
-        || size_bytes < MINIMUM_TRANSLATION_BYTES
-        || !size_bytes.is_power_of_two()
-    {
-        return None;
+) -> Result<[(u32, u32); 5], Error> {
+    if index >= OUTBOUND_ENTRIES {
+        return Err(Error::EntryOutOfRange);
+    }
+    if size_bytes < MINIMUM_TRANSLATION_BYTES {
+        return Err(Error::SizeBelowMinimum);
+    }
+    if !size_bytes.is_power_of_two() {
+        return Err(Error::SizeNotPowerOfTwo);
+    }
+    if processor_physical_address & (size_bytes - 1) != 0 {
+        return Err(Error::PhysicalAddressNotAligned);
     }
     // At most 62, since `size_bytes` is a power of two of at least 4 KiB in a u64: always inside
     // the 6-bit field.
@@ -163,8 +204,10 @@ pub const fn outbound_window(
     } else {
         INTERFACE_TRANSMIT_RECEIVE
     };
-    let source_low = (processor_physical_address as u32) & !(MINIMUM_TRANSLATION_BYTES as u32 - 1);
-    Some([
+    // An address aligned to a size of at least 4 KiB has its low 12 bits clear, which the size and
+    // enable fields use.
+    let source_low = processor_physical_address as u32;
+    Ok([
         (base + OUTBOUND_INTERFACE, interface),
         (
             base + OUTBOUND_SOURCE_LOW,

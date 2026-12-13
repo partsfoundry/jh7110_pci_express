@@ -28,8 +28,9 @@ the configuration window decodes as nothing. Three steps change that, in this or
    (ECAM) layout. Entries 1 and 2 map the 32-bit and prefetchable memory ranges one to one. Inbound
    entry 0 lets a device's direct memory access (DMA) reach the first 2^38 bytes of memory.
 3. `root_port::configure` writes bus numbers 0, 1 and 1 and a memory window over the 32-bit range,
-   through configuration space. Firmware does this on a personal computer. Here the root port reads
-   zero bus numbers and forwards nothing until it runs.
+   through configuration space, and closes the I/O and prefetchable windows. Firmware does this on
+   a personal computer. Here the root port reads zero bus numbers and forwards nothing until it
+   runs.
 
 After the third step, a configuration space walker such as `pci_configuration_space` finds the
 device on bus 1 as it finds a device behind any generic ECAM host.
@@ -47,8 +48,9 @@ device on bus 1 as it finds a device behind any generic ECAM host.
 
 A link that never comes up is not a failure. `bring_up` reports it in `BroughtUp::link_up` and
 still programs the windows, as OpenBSD's driver carries on past it. The root port still answers at
-`00:00.0`, which tells an empty slot from a dead controller. `bring_up` refuses only a reset that
-does not release, or a window that no translation entry can express.
+`00:00.0`, which tells an empty slot from a dead controller. `bring_up` refuses a `PERST#` pin
+past the controller's 64 pins and a window no translation entry can express before its first
+write, and after that only a reset that does not release.
 
 `PortNumber::mainline` gives each port's windows and `PERST#` pin as the upstream device tree and
 StarFive's U-Boot tree give them. A caller that reads a board's tree fills a `Port` itself.
@@ -88,7 +90,7 @@ assert_eq!(brought_up.windows, 3);
 
 // The words `root_port::configure` writes: buses 0, 1 and 1, and the 32-bit range forwarded.
 assert_eq!(root_port::bus_numbers(0), 0x0001_0100);
-assert_eq!(root_port::memory_base_and_limit(port.memory_32_bit), Some(0x3ff0_3800));
+assert_eq!(root_port::memory_base_and_limit(port.memory_32_bit), Ok(0x3ff0_3800));
 ```
 
 ## What is proven
@@ -97,8 +99,11 @@ Kani harnesses (`cargo kani`, stock Kani) prove, each with a falsification patch
 `falsifications/` that makes it fail at its own assertion, that:
 
 - every outbound window the encoder accepts is an enabled entry whose size field decodes back to
-  the size, whose source address keeps its 4 KiB granule, and whose words stay inside the entry;
-- the encoder accepts every power of two from 4 KiB up as a window size at every entry;
+  the size, whose source is the processor address (accepted only when aligned to the size), and
+  whose words stay inside the entry;
+- the encoder accepts every power of two from 4 KiB up as a window size at every entry, at every
+  address aligned to it;
+- the encoder refuses every address that is not aligned to the window's size;
 - the bus numbers word always reads primary 0, secondary 1 and subordinate 1, and keeps the
   latency byte the port reported;
 - every memory base and limit word the crate accepts forwards exactly its window.
@@ -126,7 +131,11 @@ crate documentation says which one the code follows.
 ## Build, test and prove
 
 You need `git` and a Rust toolchain installed with [rustup](https://rustup.rs), at or above the
-minimum version at the foot of this page. Get the source and build from its top directory:
+minimum version at the foot of this page. `cargo test` also needs a C linker, which rustup does not
+install: on Debian or Ubuntu, `apt install build-essential`; on macOS, `xcode-select --install`.
+`cargo build` of the library needs none. The build needs network access: it fetches the
+`pci_configuration_space` dependency from its GitHub repository at the revision `Cargo.toml` pins.
+Get the source and build from its top directory:
 
 ```sh
 git clone https://github.com/partsfoundry/jh7110_pci_express
@@ -153,7 +162,7 @@ every harness:
 cargo kani
 ```
 
-The four harnesses take about five seconds and peak under 200 megabytes of memory, as
+The five harnesses take about six seconds and peak under 200 megabytes of memory, as
 `/usr/bin/time -v cargo kani` measured on an x86_64 Linux host. To run one harness, give its full
 path, because `--exact` refuses a bare name:
 
@@ -164,13 +173,17 @@ cargo kani --harness verification::bus_numbers_forward_bus_one_only --exact
 A passing run prints lines that look alarming and mean nothing. Two are warnings: `use of an
 unstable feature` and `Found the following unsupported constructs`. Some checks read
 `Status: UNREACHABLE`, and some lines read `aborting path on assume(false)`, paths Kani discards on
-purpose. The answer is the last line, `Complete - 4 successfully verified harnesses, 0 failures, 4
+purpose. The answer is the last line, `Complete - 5 successfully verified harnesses, 0 failures, 5
 total.`, and `cargo kani` exits 0.
 
 ### Running one falsification patch
 
 Each file in `falsifications/` applies a small defect that turns its harness red. Apply one from
-the top directory of a git checkout and confirm the proof fails. Then revert it:
+the top directory of a git checkout and confirm the proof fails. Then revert it.
+
+A patch's file name gives its harness: drop `.patch` and replace the first `.` with `::`, so
+`verification.bus_numbers_forward_bus_one_only.patch` is the harness
+`verification::bus_numbers_forward_bus_one_only`. The commands for that patch:
 
 ```sh
 git apply -p1 falsifications/verification.bus_numbers_forward_bus_one_only.patch
@@ -195,6 +208,9 @@ value. Nothing has run on port 0, on another drive or on another board.
   `stfpinctrl_jh7110_config_pin` clears them when it makes the pin an output.
 - Inbound entry 0's enable bit is never set, so a device's DMA relies on reset or earlier firmware
   leaving the entry enabled, as NetBSD's and FreeBSD's drivers also do.
+- The root port forwards no prefetchable range: `root_port::configure` closes that window, though
+  `bring_up` maps outbound entry 2 over `Port::prefetch_memory`. A device's prefetchable base
+  address registers go in the 32-bit range.
 - The root port forwards one bus. A PCI Express switch behind it would need a subordinate bus
   number above 1.
 - The bridge forwards every device number on bus 1, so one device answers at all 32. A walker reads

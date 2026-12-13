@@ -123,6 +123,8 @@ pub struct Port {
     /// The 64-bit prefetchable memory range, if the tree names one.
     pub prefetch_memory: Option<Window>,
     /// The `PERST#` pin in the SYS GPIO controller, active low, if the tree names one.
+    /// [`bring_up`](crate::bring_up) refuses a pin at or above
+    /// [`PINS`](crate::general_purpose_input_output::PINS).
     pub reset_pin: Option<u32>,
 }
 

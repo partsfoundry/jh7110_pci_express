@@ -32,6 +32,7 @@
 //!
 //! - The fundamental reset pin's (`PERST#`) pad keeps reset's input enable, Schmitt trigger and
 //!   bias. OpenBSD's `stfpinctrl_jh7110_config_pin` clears them; an output does not need them.
+//! - The root port forwards no prefetchable range; `root_port::configure` closes that window.
 //! - The root port forwards one bus; a switch behind it needs a subordinate bus number above 1.
 //! - Nothing drives a `vpcie3v3` regulator: the `VisionFive` 2's tree names none.
 //! - Nothing sets inbound entry 0's enable bit; direct memory access relies on reset or firmware
@@ -52,7 +53,7 @@ mod port;
 pub mod root_port;
 
 pub use bring_up::{
-    Block, BroughtUp, Failure, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS,
+    Block, BringUpError, BroughtUp, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS,
     RESET_HOLD_MILLISECONDS, Registers, bring_up,
 };
 pub use port::{

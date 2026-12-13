@@ -8,11 +8,12 @@ Expected to fail: the harness's assertion that the decoded limit ends exactly at
 diff --git a/src/root_port.rs b/src/root_port.rs
 --- a/src/root_port.rs
 +++ b/src/root_port.rs
-@@ -58,7 +58,6 @@
-     if window.size_bytes == 0
-         || end > 0x1_0000_0000
-         || !base.is_multiple_of(GRANULE)
--        || !window.size_bytes.is_multiple_of(GRANULE)
-     {
-         return None;
+@@ -88,7 +88,7 @@ pub const fn memory_base_and_limit(window: Window) -> Result<u32, Error> {
+         Some(end) if end <= 0x1_0000_0000 => end,
+         _ => return Err(Error::EndsAboveFourGibibytes),
+     };
+-    if !base.is_multiple_of(GRANULE) || !window.size_bytes.is_multiple_of(GRANULE) {
++    if !base.is_multiple_of(GRANULE) {
+         return Err(Error::NotAligned);
      }
+     let last = end - 1;

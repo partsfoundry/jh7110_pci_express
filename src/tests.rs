@@ -2,7 +2,7 @@ use pci_configuration_space::{BusDeviceFunction, Function, HEADER_TYPE_BRIDGE, w
 
 use crate::simulation::{Event, NON_VOLATILE_MEMORY_EXPRESS_CLASS, Simulated};
 use crate::{
-    Block, Failure, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS, PortNumber, Window, bridge,
+    Block, BringUpError, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS, PortNumber, Window, bridge,
     bring_up, glue, root_port,
 };
 
@@ -42,10 +42,23 @@ fn memory_window_uses_the_next_entry_and_the_memory_interface() {
 
 #[test]
 fn window_encoder_refuses_what_an_entry_cannot_hold() {
-    assert_eq!(bridge::outbound_window(8, 0, 0, 0x1000), None);
-    assert_eq!(bridge::outbound_window(0, 0, 0, 0x800), None);
-    assert_eq!(bridge::outbound_window(0, 0, 0, 0x3000), None);
-    assert_eq!(bridge::outbound_window(0, 0, 0, 0), None);
+    assert_eq!(
+        bridge::outbound_window(8, 0, 0, 0x1000),
+        Err(bridge::Error::EntryOutOfRange)
+    );
+    assert!(bridge::outbound_window(7, 0, 0, 0x1000).is_ok());
+    assert_eq!(
+        bridge::outbound_window(0, 0, 0, 0x800),
+        Err(bridge::Error::SizeBelowMinimum)
+    );
+    assert_eq!(
+        bridge::outbound_window(0, 0, 0, 0),
+        Err(bridge::Error::SizeBelowMinimum)
+    );
+    assert_eq!(
+        bridge::outbound_window(0, 0, 0, 0x3000),
+        Err(bridge::Error::SizeNotPowerOfTwo)
+    );
 }
 
 #[test]
@@ -202,7 +215,7 @@ fn a_stuck_reset_stops_before_the_fundamental_reset() {
     simulated.resets_stick = true;
     assert_eq!(
         bring_up(&mut simulated, &PortNumber::One.mainline()),
-        Err(Failure::ClocksAndResets)
+        Err(BringUpError::ClocksAndResets)
     );
     assert!(
         !simulated
@@ -217,7 +230,105 @@ fn a_window_that_is_not_a_power_of_two_is_refused_by_index() {
     let mut simulated = Simulated::new(PortNumber::One);
     let mut port = PortNumber::One.mainline();
     port.memory_32_bit.size_bytes = 0x600_0000;
-    assert_eq!(bring_up(&mut simulated, &port), Err(Failure::Window(1)));
+    assert_eq!(
+        bring_up(&mut simulated, &port),
+        Err(BringUpError::Window {
+            index: 1,
+            source: bridge::Error::SizeNotPowerOfTwo
+        })
+    );
+    assert!(simulated.events.is_empty());
+}
+
+#[test]
+fn an_unaligned_prefetchable_window_is_refused_before_any_write() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    let mut port = PortNumber::One.mainline();
+    let window = port.prefetch_memory.as_mut().unwrap();
+    window.physical_address += 0x1000;
+    assert_eq!(
+        bring_up(&mut simulated, &port),
+        Err(BringUpError::Window {
+            index: 2,
+            source: bridge::Error::PhysicalAddressNotAligned
+        })
+    );
+    assert!(simulated.events.is_empty());
+}
+
+#[test]
+fn a_bring_up_error_describes_only_its_own_level_and_hands_back_its_source() {
+    use core::error::Error as _;
+    let window = BringUpError::Window {
+        index: 1,
+        source: bridge::Error::SizeNotPowerOfTwo,
+    };
+    assert_eq!(
+        window.to_string(),
+        "outbound translation entry 1 cannot hold its window"
+    );
+    assert_eq!(
+        BringUpError::ResetPinOutOfRange { pin: 70 }.to_string(),
+        "reset pin 70 is past the 64 pins of the system pin controller"
+    );
+    assert!(
+        BringUpError::ResetPinOutOfRange { pin: 70 }
+            .source()
+            .is_none()
+    );
+    assert_eq!(
+        BringUpError::ClocksAndResets.to_string(),
+        "a reset of the port did not release"
+    );
+    assert_eq!(
+        window.source().map(ToString::to_string).as_deref(),
+        Some("window size is not a power of two")
+    );
+    assert!(BringUpError::ClocksAndResets.source().is_none());
+}
+
+#[test]
+fn a_reset_pin_the_controller_does_not_have_is_refused_before_any_access() {
+    for pin in [64, 70, u32::MAX] {
+        let mut simulated = Simulated::new(PortNumber::One);
+        let mut port = PortNumber::One.mainline();
+        port.reset_pin = Some(pin);
+        assert_eq!(
+            bring_up(&mut simulated, &port),
+            Err(BringUpError::ResetPinOutOfRange { pin })
+        );
+        assert!(simulated.events.is_empty());
+    }
+}
+
+#[test]
+fn the_last_reset_pin_the_controller_has_lands_in_the_top_byte() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    for word in [0x3c, 0x7c] {
+        simulated
+            .words
+            .insert((Block::GeneralPurposeInputOutput, word), 0xffff_ffff);
+    }
+    let mut port = PortNumber::One.mainline();
+    port.reset_pin = Some(63);
+    bring_up(&mut simulated, &port).unwrap();
+    let pin_writes: Vec<(u32, u32)> = simulated
+        .events
+        .iter()
+        .filter_map(|event| match *event {
+            Event::Write(Block::GeneralPurposeInputOutput, offset, value) => Some((offset, value)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        pin_writes,
+        [
+            (0x7c, 0x80ff_ffff),
+            (0x3c, 0xc0ff_ffff),
+            (0x7c, 0x81ff_ffff),
+            (0x3c, 0xc0ff_ffff),
+        ]
+    );
 }
 
 #[test]
@@ -303,20 +414,41 @@ fn memory_base_and_limit_counts_in_mebibytes() {
         physical_address: 0x3800_0000,
         size_bytes: 0x800_0000,
     });
-    assert_eq!(word, Some(0x3ff0_3800));
+    assert_eq!(word, Ok(0x3ff0_3800));
     assert_eq!(
         root_port::memory_base_and_limit(Window {
-            physical_address: 0x3800_8000,
+            physical_address: 0x3800_0000,
+            size_bytes: 0,
+        }),
+        Err(root_port::Error::Empty)
+    );
+    assert_eq!(
+        root_port::memory_base_and_limit(Window {
+            physical_address: u64::MAX,
             size_bytes: 0x10_0000,
         }),
-        None
+        Err(root_port::Error::EndsAboveFourGibibytes)
     );
     assert_eq!(
         root_port::memory_base_and_limit(Window {
             physical_address: 0xfff0_0000,
             size_bytes: 0x20_0000,
         }),
-        None
+        Err(root_port::Error::EndsAboveFourGibibytes)
+    );
+    assert_eq!(
+        root_port::memory_base_and_limit(Window {
+            physical_address: 0x3800_8000,
+            size_bytes: 0x10_0000,
+        }),
+        Err(root_port::Error::NotAligned)
+    );
+    assert_eq!(
+        root_port::memory_base_and_limit(Window {
+            physical_address: 0x3800_0000,
+            size_bytes: 0x8_0000,
+        }),
+        Err(root_port::Error::NotAligned)
     );
 }
 
@@ -460,18 +592,31 @@ fn each_port_has_its_own_glue_block_and_physical_layer() {
 }
 
 #[test]
-fn window_encoder_takes_the_smallest_window_and_keeps_only_whole_pages_of_the_source() {
-    let entry = bridge::outbound_window(2, 0x9_8000_0abc, 0x9_8000_0000, 0x1000).unwrap();
+fn window_encoder_takes_the_smallest_window() {
+    let entry = bridge::outbound_window(2, 0x9_8000_1000, 0x9_8000_0000, 0x1000).unwrap();
     assert_eq!(
         entry,
         [
             (0x850, bridge::INTERFACE_TRANSMIT_RECEIVE),
-            (0x840, 0x8000_0000 | (11 << 1) | 1),
+            (0x840, 0x8000_1000 | (11 << 1) | 1),
             (0x844, 0x9),
             (0x848, 0x8000_0000),
             (0x84c, 0x9),
         ]
     );
+}
+
+#[test]
+fn window_encoder_refuses_a_physical_address_not_aligned_to_the_window() {
+    assert_eq!(
+        bridge::outbound_window(2, 0x9_8000_0abc, 0x9_8000_0000, 0x1000),
+        Err(bridge::Error::PhysicalAddressNotAligned)
+    );
+    assert_eq!(
+        bridge::outbound_window(1, 0x3810_0000, 0x3810_0000, 0x800_0000),
+        Err(bridge::Error::PhysicalAddressNotAligned)
+    );
+    assert!(bridge::outbound_window(1, 0x3800_0000, 0x3800_0000, 0x800_0000).is_ok());
 }
 
 #[test]
@@ -488,8 +633,56 @@ fn a_window_may_end_exactly_at_four_gibibytes() {
             physical_address: 0xfff0_0000,
             size_bytes: 0x10_0000,
         }),
-        Some(0xfff0_fff0)
+        Ok(0xfff0_fff0)
     );
+}
+
+#[test]
+fn every_refusal_has_its_own_message() {
+    use bridge::Error as Bridge;
+    use root_port::Error as RootPort;
+    assert_eq!(
+        Bridge::EntryOutOfRange.to_string(),
+        "translation entry index is past the outbound table"
+    );
+    assert_eq!(
+        Bridge::SizeBelowMinimum.to_string(),
+        "window size is below the 4 KiB translation minimum"
+    );
+    assert_eq!(
+        Bridge::SizeNotPowerOfTwo.to_string(),
+        "window size is not a power of two"
+    );
+    assert_eq!(
+        Bridge::PhysicalAddressNotAligned.to_string(),
+        "processor address is not aligned to the window size"
+    );
+    assert_eq!(RootPort::Empty.to_string(), "memory window is empty");
+    assert_eq!(
+        RootPort::EndsAboveFourGibibytes.to_string(),
+        "memory window ends above 4 GiB"
+    );
+    assert_eq!(
+        RootPort::NotAligned.to_string(),
+        "memory window is not aligned to the 1 MiB granule"
+    );
+}
+
+#[test]
+fn configure_closes_the_prefetchable_window_in_all_64_bits() {
+    let mut simulated = Simulated::new(PortNumber::One);
+    let port = PortNumber::One.mainline();
+    bring_up(&mut simulated, &port).unwrap();
+    simulated.configuration_write(0x28, 1);
+    simulated.configuration_write(0x2c, 0xffff_ffff);
+    configure(&mut simulated, port.memory_32_bit);
+    let low = u64::from(simulated.configuration_read(0x24));
+    let upper_base = u64::from(simulated.configuration_read(0x28));
+    let upper_limit = u64::from(simulated.configuration_read(0x2c));
+    assert_eq!((upper_base, upper_limit), (0, 0));
+    let base = (upper_base << 32) | ((low & 0xfff0) << 16);
+    let limit = (upper_limit << 32) | (low & 0xfff0_0000) | 0xf_ffff;
+    assert!(base > limit);
 }
 
 #[test]

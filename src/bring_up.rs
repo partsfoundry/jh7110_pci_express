@@ -63,11 +63,49 @@ pub struct BroughtUp {
 
 /// Why [`bring_up`] stopped.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Failure {
+#[non_exhaustive]
+pub enum BringUpError {
     /// A reset did not release.
     ClocksAndResets,
-    /// A window cannot be expressed as a translation entry: the entry's index.
-    Window(u32),
+    /// The port's `PERST#` pin is not below [`general_purpose_input_output::PINS`].
+    #[non_exhaustive]
+    ResetPinOutOfRange {
+        /// The pin the port named.
+        pin: u32,
+    },
+    /// A window cannot be expressed as a translation entry.
+    #[non_exhaustive]
+    Window {
+        /// The outbound translation entry: 0 configuration, 1 32-bit memory, 2 prefetchable memory.
+        index: u32,
+        /// Why the encoder refused it.
+        source: bridge::Error,
+    },
+}
+
+impl core::fmt::Display for BringUpError {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::ClocksAndResets => formatter.write_str("a reset of the port did not release"),
+            Self::ResetPinOutOfRange { pin } => write!(
+                formatter,
+                "reset pin {pin} is past the 64 pins of the system pin controller"
+            ),
+            Self::Window { index, .. } => write!(
+                formatter,
+                "outbound translation entry {index} cannot hold its window"
+            ),
+        }
+    }
+}
+
+impl core::error::Error for BringUpError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::ClocksAndResets | Self::ResetPinOutOfRange { .. } => None,
+            Self::Window { source, .. } => Some(source),
+        }
+    }
 }
 
 fn update(registers: &mut dyn Registers, block: Block, offset: u32, mask: u32, value: u32) {
@@ -105,18 +143,26 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
 /// A link that never comes up is reported in [`BroughtUp::link_up`] rather than as a failure, as
 /// OpenBSD's `stfpcie_attach` carries on past it: the root port itself still answers at
 /// `00:00.0`. The windows are programmed either way, as OpenBSD does; NetBSD skips
-/// `jh7110_pcie_atr_init` when the link is down. Refuses only when a reset does not release
-/// (nothing after it would be reached) or a window cannot be translated.
+/// `jh7110_pcie_atr_init` when the link is down. Refuses a `PERST#` pin past the controller's 64
+/// pins and a window no translation entry can express before its first write, and after that only
+/// a reset that does not release.
 ///
 /// # Errors
 ///
-/// [`Failure::ClocksAndResets`] and [`Failure::Window`], above.
-pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp, Failure> {
+/// [`BringUpError::ResetPinOutOfRange`], [`BringUpError::ClocksAndResets`] and
+/// [`BringUpError::Window`], above.
+pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp, BringUpError> {
+    if let Some(pin) = port.reset_pin
+        && pin >= general_purpose_input_output::PINS
+    {
+        return Err(BringUpError::ResetPinOutOfRange { pin });
+    }
+    let entries = translation_entries(port)?;
     let glue_base = port.number.system_top_group_controller_base();
     physical_layer_into_pci_express_mode(registers, port.number);
     glue_as_root_port(registers, glue_base);
     if !registers.enable_clocks_and_resets(port.number) {
-        return Err(Failure::ClocksAndResets);
+        return Err(BringUpError::ClocksAndResets);
     }
     if let Some(pin) = port.reset_pin {
         drive_reset_pin(registers, pin, true);
@@ -129,7 +175,7 @@ pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp,
     }
     registers.wait_milliseconds(RESET_HOLD_MILLISECONDS);
     let (link_up, link_polls, link_status) = poll_link(registers, glue_base);
-    let windows = program_windows(registers, port)?;
+    let windows = program_windows(registers, &entries);
     open_inbound_window(registers);
     Ok(BroughtUp {
         link_up,
@@ -314,30 +360,41 @@ fn poll_link(registers: &mut dyn Registers, glue_base: u32) -> (bool, u32, u32) 
     (link_up, link_polls, link_status)
 }
 
+/// One outbound translation entry's five `(offset, value)` words.
+type Entry = [(u32, u32); 5];
+
 /// Translation entries 0 (configuration), 1 (32-bit memory) and 2 (prefetchable memory, when the
-/// port has it); how many were programmed.
-fn program_windows(registers: &mut dyn Registers, port: &Port) -> Result<u32, Failure> {
+/// port has it), encoded before the first write so that a refused window leaves the port as it was.
+fn translation_entries(port: &Port) -> Result<[Option<Entry>; 3], BringUpError> {
+    let encode = |index: u32, window: Window, pci: u64| {
+        bridge::outbound_window(index, window.physical_address, pci, window.size_bytes)
+            .map_err(|source| BringUpError::Window { index, source })
+    };
+    let prefetch = match port.prefetch_memory {
+        Some(window) => Some(encode(2, window, window.physical_address)?),
+        None => None,
+    };
+    Ok([
+        Some(encode(0, port.configuration, 0)?),
+        Some(encode(
+            1,
+            port.memory_32_bit,
+            port.memory_32_bit.physical_address,
+        )?),
+        prefetch,
+    ])
+}
+
+/// The words of each translation entry that is present, in order; how many entries were programmed.
+fn program_windows(registers: &mut dyn Registers, entries: &[Option<Entry>; 3]) -> u32 {
     let mut windows = 0;
-    let mut program = |registers: &mut dyn Registers, index: u32, window: Window, pci: u64| {
-        let entry = bridge::outbound_window(index, window.physical_address, pci, window.size_bytes)
-            .ok_or(Failure::Window(index))?;
-        for (offset, value) in entry {
+    for entry in entries.iter().flatten() {
+        for &(offset, value) in entry {
             registers.write(Block::Bridge, offset, value);
         }
         windows += 1;
-        Ok(())
-    };
-    program(registers, 0, port.configuration, 0)?;
-    program(
-        registers,
-        1,
-        port.memory_32_bit,
-        port.memory_32_bit.physical_address,
-    )?;
-    if let Some(window) = port.prefetch_memory {
-        program(registers, 2, window, window.physical_address)?;
     }
-    Ok(windows)
+    windows
 }
 
 /// Inbound entry 0 opened over the first 2^38 bytes of bus addresses, so a device's direct memory

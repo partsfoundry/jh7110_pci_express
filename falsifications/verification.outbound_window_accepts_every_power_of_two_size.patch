@@ -8,12 +8,12 @@ Expected to fail: the harness's assertion that every power of two from 4 KiB up 
 diff --git a/src/bridge.rs b/src/bridge.rs
 --- a/src/bridge.rs
 +++ b/src/bridge.rs
-@@ -149,7 +149,7 @@
-     size_bytes: u64,
- ) -> Option<[(u32, u32); 5]> {
-     if index >= OUTBOUND_ENTRIES
--        || size_bytes < MINIMUM_TRANSLATION_BYTES
-+        || size_bytes <= MINIMUM_TRANSLATION_BYTES
-         || !size_bytes.is_power_of_two()
-     {
-         return None;
+@@ -184,7 +184,7 @@ pub const fn outbound_window(
+     if index >= OUTBOUND_ENTRIES {
+         return Err(Error::EntryOutOfRange);
+     }
+-    if size_bytes < MINIMUM_TRANSLATION_BYTES {
++    if size_bytes <= MINIMUM_TRANSLATION_BYTES {
+         return Err(Error::SizeBelowMinimum);
+     }
+     if !size_bytes.is_power_of_two() {
