@@ -405,7 +405,9 @@ fn configure_refuses_a_window_the_word_cannot_express() {
     };
     assert_eq!(
         configure(&mut simulated, above_four_gibibytes),
-        Err(root_port::ConfigureError::WindowUnusable)
+        Err(root_port::ConfigureError::WindowUnusable {
+            source: root_port::Error::EndsAboveFourGibibytes
+        })
     );
 }
 
@@ -676,7 +678,10 @@ fn every_refusal_has_its_own_message() {
         "root port has header type 0, not a bridge's type 1"
     );
     assert_eq!(
-        root_port::ConfigureError::WindowUnusable.to_string(),
+        root_port::ConfigureError::WindowUnusable {
+            source: root_port::Error::NotAligned
+        }
+        .to_string(),
         "memory window cannot be expressed in the memory base and limit word"
     );
 }
@@ -864,7 +869,9 @@ fn configure_writes_nothing_when_it_refuses() {
     };
     assert_eq!(
         root_port::configure(&mut above, above_four_gibibytes),
-        Err(root_port::ConfigureError::WindowUnusable)
+        Err(root_port::ConfigureError::WindowUnusable {
+            source: root_port::Error::EndsAboveFourGibibytes
+        })
     );
     assert!(above.writes.is_empty());
 
@@ -918,4 +925,23 @@ fn memory_window_inverts_memory_base_and_limit() {
         let word = root_port::memory_base_and_limit(window).unwrap();
         assert_eq!(root_port::memory_window(word), window);
     }
+}
+
+#[test]
+fn configure_window_refusal_names_its_source() {
+    use core::error::Error as _;
+
+    let refusal = root_port::ConfigureError::WindowUnusable {
+        source: root_port::Error::Empty,
+    };
+    assert_eq!(
+        refusal.source().map(ToString::to_string).as_deref(),
+        Some("memory window is empty")
+    );
+    assert!(root_port::ConfigureError::Absent.source().is_none());
+    assert!(
+        root_port::ConfigureError::NotABridge { header_type: 0 }
+            .source()
+            .is_none()
+    );
 }

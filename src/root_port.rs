@@ -163,7 +163,11 @@ pub enum ConfigureError {
         header_type: u8,
     },
     /// The memory window cannot be expressed in the 32-bit memory base and limit word.
-    WindowUnusable,
+    #[non_exhaustive]
+    WindowUnusable {
+        /// Why [`memory_base_and_limit`] refused the window.
+        source: Error,
+    },
 }
 
 impl core::fmt::Display for ConfigureError {
@@ -177,13 +181,20 @@ impl core::fmt::Display for ConfigureError {
                     "root port has header type {header_type}, not a bridge's type 1"
                 )
             }
-            Self::WindowUnusable => formatter
+            Self::WindowUnusable { .. } => formatter
                 .write_str("memory window cannot be expressed in the memory base and limit word"),
         }
     }
 }
 
-impl core::error::Error for ConfigureError {}
+impl core::error::Error for ConfigureError {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Absent | Self::NotABridge { .. } => None,
+            Self::WindowUnusable { source } => Some(source),
+        }
+    }
+}
 
 /// **Configure the root port to forward bus [`SECONDARY_BUS`] and `memory`**, through `access`,
 /// the caller's way into configuration space.
@@ -241,8 +252,9 @@ pub fn configure<A: ConfigurationAccess + ?Sized>(
     if header_type != HEADER_TYPE_BRIDGE {
         return Err(ConfigureError::NotABridge { header_type });
     }
-    let Ok(memory_word) = memory_base_and_limit(memory) else {
-        return Err(ConfigureError::WindowUnusable);
+    let memory_word = match memory_base_and_limit(memory) {
+        Ok(word) => word,
+        Err(source) => return Err(ConfigureError::WindowUnusable { source }),
     };
     let before = access.read32(LOCATION, BUS_NUMBERS_REGISTER);
     access.write32(LOCATION, BUS_NUMBERS_REGISTER, bus_numbers(before));
