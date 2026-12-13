@@ -225,6 +225,40 @@ value. Nothing has run on port 0, on another drive or on another board.
   upstream tree gives them. The manual and StarFive's U-Boot tree give 16 MiB and 256 MiB, and no
   board has run the larger windows.
 
+## How it differs from other crates
+
+Read from each crate's source on crates.io, at the newest version published on 2026-12-13 (UTC).
+None of them brings up the JH7110's PCI Express root complex, or any XpressRICH bridge.
+
+- [`jh71xx-pac`](https://crates.io/crates/jh71xx-pac) 0.11.1 gives register access to the whole
+  system-on-chip, generated from its register description. Its system top group module holds the
+  PCI Express glue fields, with no bridge registers, no physical layer or `PERST#` sequence and no
+  bring-up order. A caller could use it beside this crate, not instead of it.
+- [`jh71xx-hal`](https://crates.io/crates/jh71xx-hal) 0.7.2 has no PCI Express module.
+- [`axplat-riscv64-visionfive2`](https://crates.io/crates/axplat-riscv64-visionfive2) 0.1.4 and
+  [`ax-plat-riscv64-visionfive2`](https://crates.io/crates/ax-plat-riscv64-visionfive2) 0.1.10,
+  platform layers of one operating system for the VisionFive 2, bring up no PCI Express.
+- [`rk3588-pci`](https://crates.io/crates/rk3588-pci) 0.2.7 does the same job for another
+  controller on another system-on-chip: link training, outbound windows and a first probe. Its
+  package carries no tests and no proofs, and it is licensed under Apache-2.0 alone.
+- [`pcie`](https://crates.io/crates/pcie) 0.7.1 enumerates devices, places their base address
+  registers and sets up their message-signaled interrupts, over a configuration space that already
+  answers. It starts where `bring_up` ends.
+- [`rdif-pcie`](https://crates.io/crates/rdif-pcie) 0.3.1 is a driver interface for PCI Express
+  controllers, with no controller behind it.
+- [`pci_types`](https://crates.io/crates/pci_types) 0.10.1 holds configuration-space types and no
+  host bring-up.
+
+This crate is the bring-up alone: the bridge's registers, the system top group glue, the physical
+layer and the `PERST#` pin, in the order the three BSD drivers bring the controller up, with no
+unsafe code and no memory-mapped access of its own. A caller walks the bus it opens with
+`pci_configuration_space`, which this crate depends on, or with `pcie`.
+
+Each claim above describes the version it names.
+[`docs/compared-crates.toml`](https://github.com/partsfoundry/jh7110_pci_express/blob/main/docs/compared-crates.toml)
+records the date of each reading; a weekly check opens an issue when one of these crates releases a
+newer version.
+
 ## Minimum Rust version
 
 Rust 1.88. To check it:
