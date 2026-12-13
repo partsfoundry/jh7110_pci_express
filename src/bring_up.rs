@@ -50,15 +50,41 @@ pub const LINK_POLL_INTERVAL_MILLISECONDS: u32 = 1;
 /// What [`bring_up`] did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct BroughtUp {
+    // Whether the data link came up.
+    link_up: bool,
+    // How many link status reads it took.
+    link_polls: u32,
+    // The last link status word read.
+    link_status: u32,
+    // How many outbound translation entries were programmed.
+    windows: u32,
+}
+
+impl BroughtUp {
     /// Whether the data link came up within [`LINK_POLLS`] reads.
-    pub link_up: bool,
+    #[must_use]
+    pub const fn is_link_up(&self) -> bool {
+        self.link_up
+    }
+
     /// How many reads it took, or [`LINK_POLLS`] when it never came up.
-    pub link_polls: u32,
+    #[must_use]
+    pub const fn link_polls(&self) -> u32 {
+        self.link_polls
+    }
+
     /// The last link status word read.
-    pub link_status: u32,
+    #[must_use]
+    pub const fn link_status(&self) -> u32 {
+        self.link_status
+    }
+
     /// How many outbound translation entries were programmed: configuration, 32-bit memory, and
     /// prefetchable memory when the port has it.
-    pub windows: u32,
+    #[must_use]
+    pub const fn windows(&self) -> u32 {
+        self.windows
+    }
 }
 
 /// Why [`bring_up`] stopped.
@@ -140,7 +166,7 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
 /// the 64-bit prefetch bit is set, as FreeBSD orders the two; NetBSD and OpenBSD set the bit first,
 /// and the two writes touch different words.
 ///
-/// A link that never comes up is reported in [`BroughtUp::link_up`] rather than as a failure, as
+/// A link that never comes up is reported in [`BroughtUp::is_link_up`] rather than as a failure, as
 /// OpenBSD's `stfpcie_attach` carries on past it: the root port itself still answers at
 /// `00:00.0`. The windows are programmed either way, as OpenBSD does; NetBSD skips
 /// `jh7110_pcie_atr_init` when the link is down. Refuses a `PERST#` pin past the controller's 64

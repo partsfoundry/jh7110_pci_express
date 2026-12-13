@@ -16,6 +16,9 @@ sentence beside it.
   `general_purpose_input_output` and `root_port`, and none keeps its old name.
 - `bridge::LEGACY_INTERRUPTS` is now `bridge::LEGACY_INTERRUPTS_MASK`: it covers four bits, and a
   constant covering several bits ends `_MASK`.
+- `BroughtUp`'s fields are private, and each has an accessor (`is_link_up()`, `link_polls()`,
+  `link_status()`, `windows()`). The struct reports values read from the hardware, so it can gain a
+  value or change how it reads one without breaking a caller.
 
 ## 0.1.0-pre.1
 

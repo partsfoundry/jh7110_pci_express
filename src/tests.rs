@@ -70,11 +70,11 @@ fn window_encoder_refuses_what_an_entry_cannot_hold() {
 fn bring_up_trains_the_link_and_programs_three_windows() {
     let mut simulated = Simulated::new(PortNumber::One);
     let brought_up = bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
-    assert!(brought_up.link_up);
-    assert_eq!(brought_up.link_polls, 1);
-    assert_eq!(brought_up.windows, 3);
+    assert!(brought_up.is_link_up());
+    assert_eq!(brought_up.link_polls(), 1);
+    assert_eq!(brought_up.windows(), 3);
     assert_eq!(
-        brought_up.link_status & glue::DATA_LINK_ACTIVE,
+        brought_up.link_status() & glue::DATA_LINK_ACTIVE,
         glue::DATA_LINK_ACTIVE
     );
 }
@@ -185,7 +185,7 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
 fn port_zero_also_switches_its_physical_layer_out_of_usb_mode() {
     let mut simulated = Simulated::new(PortNumber::Zero);
     let brought_up = bring_up(&mut simulated, &PortNumber::Zero.mainline()).unwrap();
-    assert!(brought_up.link_up);
+    assert!(brought_up.is_link_up());
     assert!(
         simulated
             .events
@@ -214,9 +214,9 @@ fn an_empty_slot_reports_link_down_after_every_poll_and_still_programs_windows()
     let mut simulated = Simulated::new(PortNumber::One);
     simulated.device_fitted = false;
     let brought_up = bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
-    assert!(!brought_up.link_up);
-    assert_eq!(brought_up.link_polls, LINK_POLLS);
-    assert_eq!(brought_up.windows, 3);
+    assert!(!brought_up.is_link_up());
+    assert_eq!(brought_up.link_polls(), LINK_POLLS);
+    assert_eq!(brought_up.windows(), 3);
     // The root port still answers, and nothing is behind it.
     let found = walk_all(&mut simulated);
     assert_eq!(found.len(), 1);
