@@ -28,9 +28,11 @@ the configuration window decodes as nothing. Three steps change that, in this or
    (ECAM) layout. Entries 1 and 2 map the 32-bit and prefetchable memory ranges one to one. Inbound
    entry 0 lets a device's direct memory access (DMA) reach the first 2^38 bytes of memory.
 3. `root_port::configure` writes bus numbers 0, 1 and 1 and a memory window over the 32-bit range,
-   through configuration space, and closes the I/O and prefetchable windows. Firmware does this on
-   a personal computer. Here the root port reads zero bus numbers and forwards nothing until it
-   runs.
+   through configuration space, and closes the I/O and prefetchable windows. It returns the bus
+   numbers and memory window as read back, decoded, in a `root_port::Forwarding`, or refuses with a
+   `root_port::ConfigureError` before writing anything when `00:00.0` is absent or not a bridge or
+   the window does not fit the 32-bit word. Firmware does this on a personal computer. Here the
+   root port reads zero bus numbers and forwards nothing until it runs.
 
 After the third step, a configuration space walker such as `pci_configuration_space` finds the
 device on bus 1 as it finds a device behind any generic ECAM host.

@@ -6,9 +6,10 @@ encoded over a range the caller did not ask for.
 Expected to fail: the harness's assertion that the result is `Err(bridge::Error::PhysicalAddressNotAligned)`.
 
 diff --git a/src/bridge.rs b/src/bridge.rs
+index a4d0ed2..fb1e408 100644
 --- a/src/bridge.rs
 +++ b/src/bridge.rs
-@@ -190,9 +190,6 @@ pub const fn outbound_window(
+@@ -192,9 +192,6 @@ pub const fn outbound_window(
      if !size_bytes.is_power_of_two() {
          return Err(Error::SizeNotPowerOfTwo);
      }
