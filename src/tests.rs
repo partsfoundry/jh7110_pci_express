@@ -494,7 +494,7 @@ fn register_fields_hold_the_values_their_sources_name() {
     assert_eq!(bridge::PHYSICAL_FUNCTION_DISABLE, 0x8000);
     assert_eq!(bridge::PREFETCH_WINDOW_64_BIT, 0x8);
     assert_eq!(bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION, 0x4);
-    assert_eq!(bridge::LEGACY_INTERRUPTS, 0x0f00_0000);
+    assert_eq!(bridge::LEGACY_INTERRUPTS_MASK, 0x0f00_0000);
     assert_eq!(bridge::MESSAGE_SIGNALED_INTERRUPT, 0x1000_0000);
     assert_eq!(bridge::ROOT_PORT_BAR0_REGISTER, 0x1010);
     assert_eq!(bridge::ROOT_PORT_BAR1_REGISTER, 0x1014);

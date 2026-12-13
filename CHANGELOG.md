@@ -14,6 +14,8 @@ sentence beside it.
   `ROOT_PORT_BAR0_REGISTER` and `ROOT_PORT_BAR1_REGISTER`, the spelling `pci_configuration_space`
   uses for `BAR0_REGISTER`. The full list is in `bridge`, `glue`, `physical_layer`,
   `general_purpose_input_output` and `root_port`, and none keeps its old name.
+- `bridge::LEGACY_INTERRUPTS` is now `bridge::LEGACY_INTERRUPTS_MASK`: it covers four bits, and a
+  constant covering several bits ends `_MASK`.
 
 ## 0.1.0-pre.1
 

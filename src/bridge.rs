@@ -64,7 +64,7 @@ pub const MESSAGE_SIGNALED_INTERRUPT_BUS_ADDRESS_REGISTER: u32 = 0x190;
 pub const MESSAGE_SIGNALED_INTERRUPT_STATUS_REGISTER: u32 = 0x194;
 /// [`LOCAL_INTERRUPT_STATUS_REGISTER`]: the four legacy interrupt lines, A to D, bits 24 to 27.
 #[doc(alias = "PM_MSI_INT_INTX")]
-pub const LEGACY_INTERRUPTS: u32 = 0xf << 24;
+pub const LEGACY_INTERRUPTS_MASK: u32 = 0xf << 24;
 /// [`LOCAL_INTERRUPT_STATUS_REGISTER`]: a message-signaled interrupt arrived.
 #[doc(alias = "PM_MSI_INT_MSI")]
 pub const MESSAGE_SIGNALED_INTERRUPT: u32 = 1 << 28;
