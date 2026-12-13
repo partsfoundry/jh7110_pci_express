@@ -7,7 +7,9 @@ sentence beside it.
 
 - First version.
 - `root_port::configure` returns `Result<Forwarding, ConfigureError>`, so a caller can pass a
-  refusal on with `?`; the `Configured` enum is gone.
+  refusal on with `?`; `Forwarding` gives the bus numbers and memory window decoded, and
+  `ConfigureError::WindowUnusable` names the encoder's refusal as its `source`. The `Configured`
+  enum is gone.
 
 ## BUGS
 
