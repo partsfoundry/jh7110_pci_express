@@ -6,10 +6,10 @@ configuration request to bus 1 and the drive behind it never answers.
 Expected to fail: the harness's assertion that the subordinate byte reads `SECONDARY_BUS`.
 
 diff --git a/src/root_port.rs b/src/root_port.rs
-index 380e24a..a62fb9a 100644
+index c7dbf03..8e1b20c 100644
 --- a/src/root_port.rs
 +++ b/src/root_port.rs
-@@ -106,7 +106,7 @@ pub const fn memory_base_and_limit(window: Window) -> Result<u32, Error> {
+@@ -116,7 +116,7 @@ pub(crate) const fn memory_window(word: u32) -> Window {
  /// secondary latency timer the port reported.
  #[must_use]
  pub const fn bus_numbers(before: u32) -> u32 {
