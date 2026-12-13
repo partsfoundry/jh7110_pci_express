@@ -6,6 +6,8 @@ sentence beside it.
 ## Unreleased
 
 - First version.
+- `root_port::configure` returns `Result<Forwarding, ConfigureError>`, so a caller can pass a
+  refusal on with `?`; the `Configured` enum is gone.
 
 ## BUGS
 
