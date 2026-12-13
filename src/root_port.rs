@@ -102,6 +102,16 @@ pub const fn memory_base_and_limit(window: Window) -> Result<u32, Error> {
     Ok((((last >> 16) as u32 & 0xfff0) << 16) | ((base >> 16) as u32 & 0xfff0))
 }
 
+/// The window a memory base and limit word forwards, as a bridge reads it.
+pub(crate) const fn memory_window(word: u32) -> Window {
+    let base = ((word & 0xfff0) as u64) << 16;
+    let limit = ((((word >> 16) & 0xfff0) as u64) << 16) | 0xf_ffff;
+    Window {
+        physical_address: base,
+        size_bytes: (limit + 1).saturating_sub(base),
+    }
+}
+
 /// **The bus numbers word**: primary 0, secondary and subordinate [`SECONDARY_BUS`], keeping the
 /// secondary latency timer the port reported.
 #[must_use]
@@ -113,21 +123,30 @@ pub const fn bus_numbers(before: u32) -> u32 {
 /// memory window.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Forwarding {
-    bus_numbers: u32,
-    memory_base_and_limit: u32,
+    secondary_bus: u8,
+    subordinate_bus: u8,
+    memory_window: Window,
 }
 
 impl Forwarding {
-    /// The bus numbers word as read back.
+    /// The secondary bus number as read back: the bus directly behind the port.
     #[must_use]
-    pub const fn bus_numbers(&self) -> u32 {
-        self.bus_numbers
+    pub const fn secondary_bus(&self) -> u8 {
+        self.secondary_bus
     }
 
-    /// The memory base and limit word as read back.
+    /// The subordinate bus number as read back: the highest bus behind the port.
     #[must_use]
-    pub const fn memory_base_and_limit(&self) -> u32 {
-        self.memory_base_and_limit
+    pub const fn subordinate_bus(&self) -> u8 {
+        self.subordinate_bus
+    }
+
+    /// The memory window as read back: the base and limit word decoded to a physical address and a
+    /// size in bytes, at the 1 MiB granule the word counts in, the limit inclusive. A base above its
+    /// limit forwards nothing and decodes to a size of 0.
+    #[must_use]
+    pub const fn memory_window(&self) -> Window {
+        self.memory_window
     }
 }
 
@@ -203,9 +222,11 @@ impl core::error::Error for ConfigureError {}
 /// let mut port = RootPort(std::collections::HashMap::new());
 /// port.0.insert(0x00, 0x0000_1556);
 /// port.0.insert(0x0c, 0x0001_0000);
-/// let forwarding = root_port::configure(&mut port, PortNumber::One.mainline().memory_32_bit)?;
-/// assert_eq!(forwarding.bus_numbers(), 0x0001_0100);
-/// assert_eq!(forwarding.memory_base_and_limit(), 0x3ff0_3800);
+/// let memory = PortNumber::One.mainline().memory_32_bit;
+/// let forwarding = root_port::configure(&mut port, memory)?;
+/// assert_eq!(forwarding.secondary_bus(), 1);
+/// assert_eq!(forwarding.subordinate_bus(), 1);
+/// assert_eq!(forwarding.memory_window(), memory);
 /// # Ok(())
 /// # }
 /// ```
@@ -236,8 +257,11 @@ pub fn configure<A: ConfigurationAccess + ?Sized>(
         COMMAND_AND_STATUS,
         command | u32::from(COMMAND_MEMORY_SPACE_ENABLE | COMMAND_BUS_MASTER_ENABLE),
     );
+    let bus_word = access.read32(LOCATION, BUS_NUMBERS_REGISTER);
+    let memory_word_read_back = access.read32(LOCATION, MEMORY_BASE_AND_LIMIT);
     Ok(Forwarding {
-        bus_numbers: access.read32(LOCATION, BUS_NUMBERS_REGISTER),
-        memory_base_and_limit: access.read32(LOCATION, MEMORY_BASE_AND_LIMIT),
+        secondary_bus: (bus_word >> 8) as u8,
+        subordinate_bus: (bus_word >> 16) as u8,
+        memory_window: memory_window(memory_word_read_back),
     })
 }
