@@ -3,7 +3,7 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## Unreleased
+## 0.1.0-pre.2
 
 - Every register offset ends `_REGISTER`, as the naming rules ask, so an offset never reads as a
   value: for example, `bridge::GENERAL_SETTINGS` is now `bridge::GENERAL_SETTINGS_REGISTER`,
