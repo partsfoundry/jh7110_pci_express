@@ -1,4 +1,6 @@
-use pci_configuration_space::{BusDeviceFunction, Function, HEADER_TYPE_BRIDGE, walk};
+use pci_configuration_space::{
+    BusDeviceFunction, ConfigurationAccess, Function, HEADER_TYPE_BRIDGE, Register, walk,
+};
 
 use crate::simulation::{Event, NON_VOLATILE_MEMORY_EXPRESS_CLASS, Simulated};
 use crate::{
@@ -798,5 +800,87 @@ fn port_zero_drives_its_reset_pin_in_the_third_byte() {
             (0x58, 0xff81_ffff),
             (0x18, 0xffc0_ffff),
         ]
+    );
+}
+
+/// A root port that answers `vendor` at 0x00 and `header` at 0x0c, and records every write.
+struct RecordingPort {
+    vendor: u32,
+    header: u32,
+    writes: Vec<(u32, u32)>,
+}
+
+impl RecordingPort {
+    fn new(vendor: u32, header: u32) -> Self {
+        Self {
+            vendor,
+            header,
+            writes: Vec::new(),
+        }
+    }
+}
+
+impl ConfigurationAccess for RecordingPort {
+    fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
+        match register.offset() {
+            0 => self.vendor,
+            0x0c => self.header,
+            _ => 0,
+        }
+    }
+
+    fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
+        self.writes.push((register.offset(), value));
+    }
+}
+
+#[test]
+fn configure_writes_nothing_when_it_refuses() {
+    let mainline = PortNumber::One.mainline().memory_32_bit;
+
+    let mut absent = RecordingPort::new(0xffff_ffff, 0x0001_0000);
+    assert_eq!(
+        root_port::configure(&mut absent, mainline),
+        Err(root_port::ConfigureError::Absent)
+    );
+    assert!(absent.writes.is_empty());
+
+    let mut endpoint = RecordingPort::new(0x0000_1556, 0x0000_0000);
+    assert_eq!(
+        root_port::configure(&mut endpoint, mainline),
+        Err(root_port::ConfigureError::NotABridge { header_type: 0 })
+    );
+    assert!(endpoint.writes.is_empty());
+
+    let mut above = RecordingPort::new(0x0000_1556, 0x0001_0000);
+    let above_four_gibibytes = Window {
+        physical_address: 0x9_8000_0000,
+        size_bytes: 0x10_0000,
+    };
+    assert_eq!(
+        root_port::configure(&mut above, above_four_gibibytes),
+        Err(root_port::ConfigureError::WindowUnusable)
+    );
+    assert!(above.writes.is_empty());
+
+    // Positive control: the double does see a write when the port is configured.
+    let mut good = RecordingPort::new(0x0000_1556, 0x0001_0000);
+    assert!(root_port::configure(&mut good, mainline).is_ok());
+    assert!(!good.writes.is_empty());
+}
+
+#[test]
+fn configure_refusal_passes_through_question_mark() {
+    fn forward(
+        access: &mut RecordingPort,
+        memory: Window,
+    ) -> Result<u32, root_port::ConfigureError> {
+        Ok(root_port::configure(access, memory)?.bus_numbers())
+    }
+
+    let mut absent = RecordingPort::new(0xffff_ffff, 0x0001_0000);
+    assert_eq!(
+        forward(&mut absent, PortNumber::One.mainline().memory_32_bit),
+        Err(root_port::ConfigureError::Absent)
     );
 }
