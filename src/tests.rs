@@ -70,11 +70,11 @@ fn window_encoder_refuses_what_an_entry_cannot_hold() {
 fn bring_up_trains_the_link_and_programs_three_windows() {
     let mut simulated = Simulated::new(PortNumber::One);
     let brought_up = bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
-    assert!(brought_up.link_up);
-    assert_eq!(brought_up.link_polls, 1);
-    assert_eq!(brought_up.windows, 3);
+    assert!(brought_up.is_link_up());
+    assert_eq!(brought_up.link_polls(), 1);
+    assert_eq!(brought_up.windows(), 3);
     assert_eq!(
-        brought_up.link_status & glue::DATA_LINK_ACTIVE,
+        brought_up.link_status() & glue::DATA_LINK_ACTIVE,
         glue::DATA_LINK_ACTIVE
     );
 }
@@ -94,7 +94,7 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     };
     let root_port_glue = position(&|event| {
         matches!(event, Event::Write(Block::SystemTopGroupController, offset, _)
-            if *offset == base + glue::ROOT_PORT)
+            if *offset == base + glue::ROOT_PORT_REGISTER)
     });
     let clocks = position(&|event| *event == Event::ClocksAndResets);
     let first_pin_word =
@@ -102,13 +102,13 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     let root_port_enable = position(&|event| {
         matches!(
             event,
-            Event::Write(Block::Bridge, bridge::GENERAL_SETTINGS, _)
+            Event::Write(Block::Bridge, bridge::GENERAL_SETTINGS_REGISTER, _)
         )
     });
     let configuration_entry = position(&|event| {
         matches!(
             event,
-            Event::Write(Block::Bridge, bridge::OUTBOUND_SOURCE_LOW, _)
+            Event::Write(Block::Bridge, bridge::OUTBOUND_SOURCE_LOW_REGISTER, _)
         )
     });
     assert!(root_port_glue < clocks);
@@ -121,20 +121,20 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
         .rposition(|event| {
             // The outbound table: eight entries of 0x20 bytes from 0x800.
             matches!(event, Event::Write(Block::Bridge, offset, _)
-                if (bridge::OUTBOUND_SOURCE_LOW..bridge::OUTBOUND_SOURCE_LOW + 8 * 0x20)
+                if (bridge::OUTBOUND_SOURCE_LOW_REGISTER..bridge::OUTBOUND_SOURCE_LOW_REGISTER + 8 * 0x20)
                     .contains(offset))
         })
         .expect("an outbound entry was written");
     let inbound_size = position(&|event| {
         matches!(
             event,
-            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_LOW, _)
+            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER, _)
         )
     });
     let inbound_high_word = position(&|event| {
         matches!(
             event,
-            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, _)
+            Event::Write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH_REGISTER, _)
         )
     });
     assert!(configuration_entry < last_outbound_word);
@@ -144,17 +144,26 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     let disables = simulated
         .events
         .iter()
-        .filter(|event| matches!(event, Event::Write(Block::Bridge, bridge::MISCELLANEOUS, _)))
+        .filter(|event| {
+            matches!(
+                event,
+                Event::Write(Block::Bridge, bridge::MISCELLANEOUS_REGISTER, _)
+            )
+        })
         .count();
     assert_eq!(disables, 3);
     // The function selects end cleared.
     assert_eq!(
-        simulated.words[&(Block::SystemTopGroupController, base + glue::READ_CHANNEL)]
-            & glue::READ_CHANNEL_MASK,
+        simulated.words[&(
+            Block::SystemTopGroupController,
+            base + glue::READ_CHANNEL_REGISTER
+        )] & glue::READ_CHANNEL_MASK,
         0
     );
-    let write_channel =
-        simulated.words[&(Block::SystemTopGroupController, base + glue::WRITE_CHANNEL)];
+    let write_channel = simulated.words[&(
+        Block::SystemTopGroupController,
+        base + glue::WRITE_CHANNEL_REGISTER,
+    )];
     assert_eq!(write_channel & glue::WRITE_CHANNEL_MASK, 0);
     assert_eq!(
         write_channel & (glue::CLOCK_REQUEST | glue::REFERENCE_CLOCK_SOURCE_MASK),
@@ -162,12 +171,12 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     );
     // Latency tolerance reporting is off, and the class reads as a bridge with the revision kept.
     assert_eq!(
-        simulated.words[&(Block::Bridge, bridge::MESSAGE_RECEPTION)]
+        simulated.words[&(Block::Bridge, bridge::MESSAGE_RECEPTION_REGISTER)]
             & bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION,
         0
     );
     assert_eq!(
-        simulated.words[&(Block::Bridge, bridge::ID_CLASS_AND_REVISION)],
+        simulated.words[&(Block::Bridge, bridge::ID_CLASS_AND_REVISION_REGISTER)],
         bridge::CLASS_PCI_TO_PCI_BRIDGE | 2
     );
 }
@@ -176,7 +185,7 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
 fn port_zero_also_switches_its_physical_layer_out_of_usb_mode() {
     let mut simulated = Simulated::new(PortNumber::Zero);
     let brought_up = bring_up(&mut simulated, &PortNumber::Zero.mainline()).unwrap();
-    assert!(brought_up.link_up);
+    assert!(brought_up.is_link_up());
     assert!(
         simulated
             .events
@@ -194,7 +203,7 @@ fn port_one_writes_no_physical_layer_mode_bits() {
         Event::Write(Block::SystemController, _, _)
             | Event::Write(
                 Block::SystemTopGroupController,
-                crate::physical_layer::MODE,
+                crate::physical_layer::MODE_REGISTER,
                 _
             )
     )));
@@ -205,9 +214,9 @@ fn an_empty_slot_reports_link_down_after_every_poll_and_still_programs_windows()
     let mut simulated = Simulated::new(PortNumber::One);
     simulated.device_fitted = false;
     let brought_up = bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
-    assert!(!brought_up.link_up);
-    assert_eq!(brought_up.link_polls, LINK_POLLS);
-    assert_eq!(brought_up.windows, 3);
+    assert!(!brought_up.is_link_up());
+    assert_eq!(brought_up.link_polls(), LINK_POLLS);
+    assert_eq!(brought_up.windows(), 3);
     // The root port still answers, and nothing is behind it.
     let found = walk_all(&mut simulated);
     assert_eq!(found.len(), 1);
@@ -485,10 +494,10 @@ fn register_fields_hold_the_values_their_sources_name() {
     assert_eq!(bridge::PHYSICAL_FUNCTION_DISABLE, 0x8000);
     assert_eq!(bridge::PREFETCH_WINDOW_64_BIT, 0x8);
     assert_eq!(bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION, 0x4);
-    assert_eq!(bridge::LEGACY_INTERRUPTS, 0x0f00_0000);
+    assert_eq!(bridge::LEGACY_INTERRUPTS_MASK, 0x0f00_0000);
     assert_eq!(bridge::MESSAGE_SIGNALED_INTERRUPT, 0x1000_0000);
-    assert_eq!(bridge::ROOT_PORT_BAR0, 0x1010);
-    assert_eq!(bridge::ROOT_PORT_BAR1, 0x1014);
+    assert_eq!(bridge::ROOT_PORT_BAR0_REGISTER, 0x1010);
+    assert_eq!(bridge::ROOT_PORT_BAR1_REGISTER, 0x1014);
     assert_eq!(bridge::TRANSLATION_ENABLE, 0x1);
     assert_eq!(glue::READ_CHANNEL_MASK, 0x007f_ff00);
     assert_eq!(glue::CLOCK_REQUEST, 0x0040_0000);
@@ -497,8 +506,8 @@ fn register_fields_hold_the_values_their_sources_name() {
     assert_eq!(physical_layer::MODE_MASK, 0x0030_0000);
     assert_eq!(physical_layer::USB3_BUS_WIDTH, 0x8);
     assert_eq!(physical_layer::USB_POWER_DOWN_RESET_SPLIT, 0x0002_0000);
-    assert_eq!(bridge::INBOUND_SOURCE_LOW, 0x600);
-    assert_eq!(bridge::INBOUND_SOURCE_HIGH, 0x604);
+    assert_eq!(bridge::INBOUND_SOURCE_LOW_REGISTER, 0x600);
+    assert_eq!(bridge::INBOUND_SOURCE_HIGH_REGISTER, 0x604);
     assert_eq!(bridge::INBOUND_SIZE_ORDER, 0x25 << 1);
 }
 
@@ -517,17 +526,18 @@ fn bring_up_opens_the_inbound_window_over_all_of_memory() {
     let mut simulated = Simulated::new(PortNumber::One);
     simulated
         .words
-        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), 0x1);
-    simulated
-        .words
-        .insert((Block::Bridge, bridge::INBOUND_SOURCE_HIGH), 0xdead);
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER), 0x1);
+    simulated.words.insert(
+        (Block::Bridge, bridge::INBOUND_SOURCE_HIGH_REGISTER),
+        0xdead,
+    );
     bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
     assert_eq!(
-        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER)],
         0x1 | (0x25 << 1)
     );
     assert_eq!(
-        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_HIGH)],
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_HIGH_REGISTER)],
         0
     );
     assert_eq!(
@@ -543,9 +553,9 @@ fn bring_up_replaces_the_inbound_size_the_entry_already_holds() {
     let mut simulated = Simulated::new(PortNumber::One);
     simulated
         .words
-        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), 0x3b);
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER), 0x3b);
     bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
-    let source = simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)];
+    let source = simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER)];
     assert_eq!(source, 0x4b);
     assert_eq!(bridge::translated_size_bytes(source), Some(1 << 38));
 }
@@ -554,12 +564,13 @@ fn bring_up_replaces_the_inbound_size_the_entry_already_holds() {
 #[test]
 fn bring_up_leaves_the_inbound_enable_bit_and_source_alone() {
     let mut simulated = Simulated::new(PortNumber::One);
-    simulated
-        .words
-        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), 0xabcd_e03a);
+    simulated.words.insert(
+        (Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER),
+        0xabcd_e03a,
+    );
     bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
     assert_eq!(
-        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER)],
         0xabcd_e04a
     );
 }
@@ -572,10 +583,10 @@ fn bring_up_keeps_an_inbound_window_earlier_firmware_opened() {
     let mut simulated = Simulated::new(PortNumber::One);
     simulated
         .words
-        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW), open);
+        .insert((Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER), open);
     bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
     assert_eq!(
-        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW)],
+        simulated.words[&(Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER)],
         open
     );
 }

@@ -5,39 +5,39 @@
 
 /// The `AXI` slave read-channel word; bits 20:17 select a physical function.
 #[doc(alias = "STG_SYSCON_AR_OFFSET")]
-pub const READ_CHANNEL: u32 = 0x78;
-/// [`READ_CHANNEL`]'s field the bring-up clears, bits 22:8.
+pub const READ_CHANNEL_REGISTER: u32 = 0x78;
+/// [`READ_CHANNEL_REGISTER`]'s field the bring-up clears, bits 22:8.
 #[doc(alias = "STG_SYSCON_AXI4_SLVL_AR_MASK")]
 pub const READ_CHANNEL_MASK: u32 = 0x7fff << 8;
-/// [`READ_CHANNEL`]: the physical function select's shift.
+/// [`READ_CHANNEL_REGISTER`]: the physical function select's shift.
 pub const READ_CHANNEL_FUNCTION_SHIFT: u32 = 17;
 /// The `AXI` slave write-channel word; bits 12:9 select a physical function.
 #[doc(alias = "STG_SYSCON_AW_OFFSET")]
-pub const WRITE_CHANNEL: u32 = 0x7c;
-/// [`WRITE_CHANNEL`]'s field the bring-up clears, bits 14:0.
+pub const WRITE_CHANNEL_REGISTER: u32 = 0x7c;
+/// [`WRITE_CHANNEL_REGISTER`]'s field the bring-up clears, bits 14:0.
 #[doc(alias = "STG_SYSCON_AXI4_SLVL_AW_MASK")]
 pub const WRITE_CHANNEL_MASK: u32 = 0x7fff;
-/// [`WRITE_CHANNEL`]: the physical function select's shift.
+/// [`WRITE_CHANNEL_REGISTER`]: the physical function select's shift.
 pub const WRITE_CHANNEL_FUNCTION_SHIFT: u32 = 9;
-/// [`WRITE_CHANNEL`]: the controller asserts `CLKREQ#`.
+/// [`WRITE_CHANNEL_REGISTER`]: the controller asserts `CLKREQ#`.
 #[doc(alias = "STG_SYSCON_CLKREQ")]
 pub const CLOCK_REQUEST: u32 = 1 << 22;
-/// [`WRITE_CHANNEL`]: the reference clock source field, bits 19:18.
+/// [`WRITE_CHANNEL_REGISTER`]: the reference clock source field, bits 19:18.
 #[doc(alias = "STG_SYSCON_CKREF_SRC_MASK")]
 pub const REFERENCE_CLOCK_SOURCE_MASK: u32 = 0x3 << 18;
 /// The reference clock source the bring-up selects, already shifted.
 pub const REFERENCE_CLOCK_SOURCE: u32 = 2 << 18;
 /// The root port word.
 #[doc(alias = "STG_SYSCON_RP_NEP_OFFSET")]
-pub const ROOT_PORT: u32 = 0xe8;
-/// [`ROOT_PORT`]: the port is a root port and not an endpoint.
+pub const ROOT_PORT_REGISTER: u32 = 0xe8;
+/// [`ROOT_PORT_REGISTER`]: the port is a root port and not an endpoint.
 #[doc(alias = "STG_SYSCON_K_RP_NEP")]
 pub const ROOT_PORT_NOT_ENDPOINT: u32 = 1 << 8;
 /// The link status word.
 #[doc(alias = "STG_SYSCON_LNKSTA_OFFSET")]
-pub const LINK_STATUS: u32 = 0x170;
-/// [`LINK_STATUS`]: the data link layer is up. All three BSD drivers poll this bit. The technical
-/// reference manual lists port 0's word (`STG SYSCON` offset `0x1b8`) only as
+pub const LINK_STATUS_REGISTER: u32 = 0x170;
+/// [`LINK_STATUS_REGISTER`]: the data link layer is up. All three BSD drivers poll this bit.
+/// The technical reference manual lists port 0's word (`STG SYSCON` offset `0x1b8`) only as
 /// `u0_plda_pcie_test_out_pcie_127_96_`, a test output with no meaning given for each bit.
 #[doc(alias = "STG_DATA_LINK_ACTIVE", alias = "STG_LINK_UP")]
 pub const DATA_LINK_ACTIVE: u32 = 1 << 5;

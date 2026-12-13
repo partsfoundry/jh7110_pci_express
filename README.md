@@ -48,7 +48,7 @@ device on bus 1 as it finds a device behind any generic ECAM host.
 | link | SYS pin controller, STG | 100 ms, `PERST#` high, 100 ms, then up to 100 reads 1 ms apart |
 | windows | bridge | outbound entries 0, 1 and 2, then inbound entry 0 |
 
-A link that never comes up is not a failure. `bring_up` reports it in `BroughtUp::link_up` and
+A link that never comes up is not a failure. `bring_up` reports it in `BroughtUp::is_link_up()` and
 still programs the windows, as OpenBSD's driver carries on past it. The root port still answers at
 `00:00.0`, which tells an empty slot from a dead controller. `bring_up` refuses a `PERST#` pin
 past the controller's 64 pins and a window no translation entry can express before its first
@@ -87,8 +87,8 @@ let mut registers = Memory::default();
 let brought_up = bring_up(&mut registers, &port).expect("every reset released");
 // Memory never trains a link, so the bring-up reports the link down and still programs the
 // three outbound windows: configuration, 32-bit memory and prefetchable memory.
-assert!(!brought_up.link_up);
-assert_eq!(brought_up.windows, 3);
+assert!(!brought_up.is_link_up());
+assert_eq!(brought_up.windows(), 3);
 
 // The words `root_port::configure` writes: buses 0, 1 and 1, and the 32-bit range forwarded.
 assert_eq!(root_port::bus_numbers(0), 0x0001_0100);
@@ -127,8 +127,8 @@ drivers leave unnamed. The JH7110 technical reference manual gives the memory ma
 documentation names each file's revision or commit.
 
 Each spelled-out constant carries a source's spelling as a `doc(alias)`, so searching the
-documentation for `GEN_SETTINGS` finds `bridge::GENERAL_SETTINGS`. Where the sources differ, the
-crate documentation says which one the code follows.
+documentation for `GEN_SETTINGS` finds `bridge::GENERAL_SETTINGS_REGISTER`. Where the sources
+differ, the crate documentation says which one the code follows.
 
 ## Build, test and prove
 

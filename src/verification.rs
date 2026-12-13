@@ -22,8 +22,11 @@ fn outbound_window_round_trips_its_size() {
         assert!(index < bridge::OUTBOUND_ENTRIES);
         let base = index * bridge::TRANSLATION_ENTRY_BYTES;
         for (offset, _) in entry {
-            assert!(offset >= base + bridge::OUTBOUND_SOURCE_LOW);
-            assert!(offset < base + bridge::OUTBOUND_SOURCE_LOW + bridge::TRANSLATION_ENTRY_BYTES);
+            assert!(offset >= base + bridge::OUTBOUND_SOURCE_LOW_REGISTER);
+            assert!(
+                offset
+                    < base + bridge::OUTBOUND_SOURCE_LOW_REGISTER + bridge::TRANSLATION_ENTRY_BYTES
+            );
         }
         let source = entry[1].1;
         assert_eq!(bridge::translated_size_bytes(source), Some(size_bytes));

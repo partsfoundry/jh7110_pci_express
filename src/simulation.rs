@@ -57,18 +57,27 @@ impl Simulated {
         // off ("Disable LTR message forwarding"), and the controller's revision in the
         // identification word.
         words.insert(
-            (Block::Bridge, bridge::MESSAGE_RECEPTION),
+            (Block::Bridge, bridge::MESSAGE_RECEPTION_REGISTER),
             bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION,
         );
-        words.insert((Block::Bridge, bridge::ID_CLASS_AND_REVISION), 0x0000_0002);
+        words.insert(
+            (Block::Bridge, bridge::ID_CLASS_AND_REVISION_REGISTER),
+            0x0000_0002,
+        );
         // Port 0's PHY left in USB 3 mode by earlier firmware, which is what the mode writes undo;
         // the manual's reset values are the PCI Express ones.
         words.insert(
-            (Block::SystemTopGroupController, physical_layer::MODE),
+            (
+                Block::SystemTopGroupController,
+                physical_layer::MODE_REGISTER,
+            ),
             1 << 20,
         );
         words.insert(
-            (Block::SystemTopGroupController, physical_layer::USB_SELECT),
+            (
+                Block::SystemTopGroupController,
+                physical_layer::USB_SELECT_REGISTER,
+            ),
             physical_layer::USB3_PHYSICAL_LAYER_ENABLE,
         );
         let reset_pin = port.mainline().reset_pin.unwrap_or(0);
@@ -101,30 +110,41 @@ impl Simulated {
 
     fn is_reset_pin_driven_low(&self) -> bool {
         let (word, shift) = gpio::word_and_shift(self.reset_pin);
-        let enable = (self.word(Block::GeneralPurposeInputOutput, gpio::OUTPUT_ENABLE + word)
-            >> shift)
+        let enable = (self.word(
+            Block::GeneralPurposeInputOutput,
+            gpio::OUTPUT_ENABLE_REGISTER + word,
+        ) >> shift)
             & gpio::OUTPUT_ENABLE_MASK;
-        let level = (self.word(Block::GeneralPurposeInputOutput, gpio::OUTPUT + word) >> shift)
+        let level = (self.word(
+            Block::GeneralPurposeInputOutput,
+            gpio::OUTPUT_REGISTER + word,
+        ) >> shift)
             & gpio::OUTPUT_MASK;
         enable == gpio::DRIVE && level == gpio::LOW
     }
 
     fn is_physical_layer_in_pci_express_mode(&self) -> bool {
-        let tuned = self.word(Block::PhysicalLayer, physical_layer::OSCILLATOR_GAIN_LEVEL)
-            == physical_layer::OSCILLATOR_GAIN_FINE_TUNE_LEVEL
+        let tuned = self.word(
+            Block::PhysicalLayer,
+            physical_layer::OSCILLATOR_GAIN_LEVEL_REGISTER,
+        ) == physical_layer::OSCILLATOR_GAIN_FINE_TUNE_LEVEL
             && self.word(
                 Block::PhysicalLayer,
-                physical_layer::OSCILLATOR_GAIN_TUNE_SIGNAL,
+                physical_layer::OSCILLATOR_GAIN_TUNE_SIGNAL_REGISTER,
             ) == physical_layer::OSCILLATOR_GAIN_FINE_TUNE_SIGNALS;
         let mode = match self.port {
             PortNumber::One => true,
             PortNumber::Zero => {
-                self.word(Block::SystemTopGroupController, physical_layer::MODE)
-                    & physical_layer::MODE_MASK
+                self.word(
+                    Block::SystemTopGroupController,
+                    physical_layer::MODE_REGISTER,
+                ) & physical_layer::MODE_MASK
                     == 0
-                    && self.word(Block::SystemTopGroupController, physical_layer::USB_SELECT)
-                        & (physical_layer::USB3_BUS_WIDTH_MASK
-                            | physical_layer::USB3_PHYSICAL_LAYER_ENABLE)
+                    && self.word(
+                        Block::SystemTopGroupController,
+                        physical_layer::USB_SELECT_REGISTER,
+                    ) & (physical_layer::USB3_BUS_WIDTH_MASK
+                        | physical_layer::USB3_PHYSICAL_LAYER_ENABLE)
                         == physical_layer::USB3_BUS_WIDTH
             }
         };
@@ -138,22 +158,24 @@ impl Simulated {
         self.device_fitted
             && self.is_physical_layer_in_pci_express_mode()
             && self.clocks_on
-            && self.glue_word(glue::ROOT_PORT) & glue::ROOT_PORT_NOT_ENDPOINT != 0
-            && self.glue_word(glue::WRITE_CHANNEL) & glue::REFERENCE_CLOCK_SOURCE_MASK
+            && self.glue_word(glue::ROOT_PORT_REGISTER) & glue::ROOT_PORT_NOT_ENDPOINT != 0
+            && self.glue_word(glue::WRITE_CHANNEL_REGISTER) & glue::REFERENCE_CLOCK_SOURCE_MASK
                 == glue::REFERENCE_CLOCK_SOURCE
-            && self.word(Block::Bridge, bridge::GENERAL_SETTINGS) & bridge::ROOT_PORT_ENABLE != 0
+            && self.word(Block::Bridge, bridge::GENERAL_SETTINGS_REGISTER)
+                & bridge::ROOT_PORT_ENABLE
+                != 0
             && self.reset_was_held_long_enough
             && !self.is_reset_pin_driven_low()
     }
 
     fn configuration_decodes(&self) -> bool {
-        let source = self.word(Block::Bridge, bridge::OUTBOUND_SOURCE_LOW);
+        let source = self.word(Block::Bridge, bridge::OUTBOUND_SOURCE_LOW_REGISTER);
         let configuration = self.port.mainline().configuration;
         source & bridge::TRANSLATION_ENABLE != 0
-            && self.word(Block::Bridge, bridge::OUTBOUND_INTERFACE)
+            && self.word(Block::Bridge, bridge::OUTBOUND_INTERFACE_REGISTER)
                 == bridge::INTERFACE_CONFIGURATION
             && u64::from(source & !0xfff) == configuration.physical_address & 0xffff_f000
-            && u64::from(self.word(Block::Bridge, bridge::OUTBOUND_SOURCE_HIGH))
+            && u64::from(self.word(Block::Bridge, bridge::OUTBOUND_SOURCE_HIGH_REGISTER))
                 == configuration.physical_address >> 32
             && bridge::translated_size_bytes(source) == Some(configuration.size_bytes)
     }
@@ -221,7 +243,7 @@ impl Simulated {
         match register {
             // PLDA's vendor identifier and the JH7110's device identifier.
             0x00 => 0x0100_1556,
-            0x08 => self.word(Block::Bridge, bridge::ID_CLASS_AND_REVISION),
+            0x08 => self.word(Block::Bridge, bridge::ID_CLASS_AND_REVISION_REGISTER),
             0x0c => u32::from(pci_configuration_space::HEADER_TYPE_BRIDGE) << 16,
             // Hidden: the root port's base address registers are not offered on bus 0, as FreeBSD's
             // `jh7110_pcie_read_config` hides them. FreeBSD answers all ones there; this answers
@@ -262,7 +284,7 @@ impl ConfigurationAccess for Simulated {
 impl Registers for Simulated {
     fn read(&mut self, block: Block, offset: u32) -> u32 {
         let base = self.port.system_top_group_controller_base();
-        if block == Block::SystemTopGroupController && offset == base + glue::LINK_STATUS {
+        if block == Block::SystemTopGroupController && offset == base + glue::LINK_STATUS_REGISTER {
             return if self.link_trained {
                 glue::DATA_LINK_ACTIVE
             } else {
