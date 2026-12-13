@@ -1,0 +1,47 @@
+# The crates the README's "How it differs from" section makes claims about, each at the version
+# the claims were read from and the date (UTC) it was read. The template's check holds this file
+# and the section together, and its weekly run opens an issue when one of them releases a newer
+# version.
+
+# Names the section uses that are not compared crates: this crate's dependency and function.
+other-names = ["pci_configuration_space", "bring_up"]
+
+[[crate]]
+name = "jh71xx-pac"
+version = "0.11.1"
+read = 2026-12-13
+
+[[crate]]
+name = "jh71xx-hal"
+version = "0.7.2"
+read = 2026-12-13
+
+[[crate]]
+name = "axplat-riscv64-visionfive2"
+version = "0.1.4"
+read = 2026-12-13
+
+[[crate]]
+name = "ax-plat-riscv64-visionfive2"
+version = "0.1.10"
+read = 2026-12-13
+
+[[crate]]
+name = "rk3588-pci"
+version = "0.2.7"
+read = 2026-12-13
+
+[[crate]]
+name = "pcie"
+version = "0.7.1"
+read = 2026-12-13
+
+[[crate]]
+name = "rdif-pcie"
+version = "0.3.1"
+read = 2026-12-13
+
+[[crate]]
+name = "pci_types"
+version = "0.10.1"
+read = 2026-12-13
