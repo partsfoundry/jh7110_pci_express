@@ -4,7 +4,7 @@
 
 /// The first output-enable word.
 #[doc(alias = "JH7110_DOEN")]
-pub const OUTPUT_ENABLE: u32 = 0x000;
+pub const OUTPUT_ENABLE_REGISTER: u32 = 0x000;
 /// The output-enable field's width in a pin's byte.
 pub const OUTPUT_ENABLE_MASK: u32 = 0x3f;
 /// The output-enable value that drives the pin.
@@ -12,7 +12,7 @@ pub const OUTPUT_ENABLE_MASK: u32 = 0x3f;
 pub const DRIVE: u32 = 0;
 /// The first output word.
 #[doc(alias = "JH7110_DOUT")]
-pub const OUTPUT: u32 = 0x040;
+pub const OUTPUT_REGISTER: u32 = 0x040;
 /// The output field's width in a pin's byte.
 pub const OUTPUT_MASK: u32 = 0x7f;
 /// The output value for a low pin, the 0 `stfpinctrl_jh7110_set_pin` writes.

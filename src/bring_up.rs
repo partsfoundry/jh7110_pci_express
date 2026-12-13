@@ -120,14 +120,14 @@ fn drive_reset_pin(registers: &mut dyn Registers, pin: u32, asserted: bool) {
     update(
         registers,
         Block::GeneralPurposeInputOutput,
-        gpio::OUTPUT + word,
+        gpio::OUTPUT_REGISTER + word,
         gpio::OUTPUT_MASK << shift,
         level << shift,
     );
     update(
         registers,
         Block::GeneralPurposeInputOutput,
-        gpio::OUTPUT_ENABLE + word,
+        gpio::OUTPUT_ENABLE_REGISTER + word,
         gpio::OUTPUT_ENABLE_MASK << shift,
         gpio::DRIVE << shift,
     );
@@ -190,12 +190,12 @@ pub fn bring_up(registers: &mut dyn Registers, port: &Port) -> Result<BroughtUp,
 fn physical_layer_into_pci_express_mode(registers: &mut dyn Registers, number: PortNumber) {
     registers.write(
         Block::PhysicalLayer,
-        physical_layer::OSCILLATOR_GAIN_LEVEL,
+        physical_layer::OSCILLATOR_GAIN_LEVEL_REGISTER,
         physical_layer::OSCILLATOR_GAIN_FINE_TUNE_LEVEL,
     );
     registers.write(
         Block::PhysicalLayer,
-        physical_layer::OSCILLATOR_GAIN_TUNE_SIGNAL,
+        physical_layer::OSCILLATOR_GAIN_TUNE_SIGNAL_REGISTER,
         physical_layer::OSCILLATOR_GAIN_FINE_TUNE_SIGNALS,
     );
     if number == PortNumber::Zero {
@@ -203,35 +203,35 @@ fn physical_layer_into_pci_express_mode(registers: &mut dyn Registers, number: P
         update(
             registers,
             top_group,
-            physical_layer::MODE,
+            physical_layer::MODE_REGISTER,
             physical_layer::MODE_MASK,
             0,
         );
         update(
             registers,
             top_group,
-            physical_layer::USB_SELECT,
+            physical_layer::USB_SELECT_REGISTER,
             physical_layer::USB3_BUS_WIDTH_MASK,
             physical_layer::USB3_BUS_WIDTH,
         );
         update(
             registers,
             top_group,
-            physical_layer::USB_SELECT,
+            physical_layer::USB_SELECT_REGISTER,
             physical_layer::USB3_PHYSICAL_LAYER_ENABLE,
             0,
         );
         update(
             registers,
             Block::SystemController,
-            physical_layer::CONNECT,
+            physical_layer::CONNECT_REGISTER,
             physical_layer::USB_POWER_DOWN_RESET_SPLIT,
             0,
         );
         update(
             registers,
             Block::PhysicalLayer,
-            physical_layer::PHASE_LOCKED_LOOP_CONTROL,
+            physical_layer::PHASE_LOCKED_LOOP_CONTROL_REGISTER,
             physical_layer::USB3_PHYSICAL_LAYER_ENABLE,
             0,
         );
@@ -244,21 +244,21 @@ fn glue_as_root_port(registers: &mut dyn Registers, glue_base: u32) {
     update(
         registers,
         top_group,
-        glue_base + glue::ROOT_PORT,
+        glue_base + glue::ROOT_PORT_REGISTER,
         glue::ROOT_PORT_NOT_ENDPOINT,
         glue::ROOT_PORT_NOT_ENDPOINT,
     );
     update(
         registers,
         top_group,
-        glue_base + glue::WRITE_CHANNEL,
+        glue_base + glue::WRITE_CHANNEL_REGISTER,
         glue::REFERENCE_CLOCK_SOURCE_MASK,
         glue::REFERENCE_CLOCK_SOURCE,
     );
     update(
         registers,
         top_group,
-        glue_base + glue::WRITE_CHANNEL,
+        glue_base + glue::WRITE_CHANNEL_REGISTER,
         glue::CLOCK_REQUEST,
         glue::CLOCK_REQUEST,
     );
@@ -271,21 +271,21 @@ fn disable_functions_one_to_three(registers: &mut dyn Registers, glue_base: u32)
         update(
             registers,
             top_group,
-            glue_base + glue::READ_CHANNEL,
+            glue_base + glue::READ_CHANNEL_REGISTER,
             glue::READ_CHANNEL_MASK,
             function << glue::READ_CHANNEL_FUNCTION_SHIFT,
         );
         update(
             registers,
             top_group,
-            glue_base + glue::WRITE_CHANNEL,
+            glue_base + glue::WRITE_CHANNEL_REGISTER,
             glue::WRITE_CHANNEL_MASK,
             function << glue::WRITE_CHANNEL_FUNCTION_SHIFT,
         );
         update(
             registers,
             Block::Bridge,
-            bridge::MISCELLANEOUS,
+            bridge::MISCELLANEOUS_REGISTER,
             bridge::PHYSICAL_FUNCTION_DISABLE,
             bridge::PHYSICAL_FUNCTION_DISABLE,
         );
@@ -293,14 +293,14 @@ fn disable_functions_one_to_three(registers: &mut dyn Registers, glue_base: u32)
     update(
         registers,
         top_group,
-        glue_base + glue::READ_CHANNEL,
+        glue_base + glue::READ_CHANNEL_REGISTER,
         glue::READ_CHANNEL_MASK,
         0,
     );
     update(
         registers,
         top_group,
-        glue_base + glue::WRITE_CHANNEL,
+        glue_base + glue::WRITE_CHANNEL_REGISTER,
         glue::WRITE_CHANNEL_MASK,
         0,
     );
@@ -312,30 +312,30 @@ fn bridge_as_root_port(registers: &mut dyn Registers) {
     update(
         registers,
         Block::Bridge,
-        bridge::GENERAL_SETTINGS,
+        bridge::GENERAL_SETTINGS_REGISTER,
         bridge::ROOT_PORT_ENABLE,
         bridge::ROOT_PORT_ENABLE,
     );
-    registers.write(Block::Bridge, bridge::ROOT_PORT_BAR0, 0);
-    registers.write(Block::Bridge, bridge::ROOT_PORT_BAR1, 0);
+    registers.write(Block::Bridge, bridge::ROOT_PORT_BAR0_REGISTER, 0);
+    registers.write(Block::Bridge, bridge::ROOT_PORT_BAR1_REGISTER, 0);
     update(
         registers,
         Block::Bridge,
-        bridge::ID_CLASS_AND_REVISION,
+        bridge::ID_CLASS_AND_REVISION_REGISTER,
         !bridge::REVISION_MASK,
         bridge::CLASS_PCI_TO_PCI_BRIDGE,
     );
     update(
         registers,
         Block::Bridge,
-        bridge::MESSAGE_RECEPTION,
+        bridge::MESSAGE_RECEPTION_REGISTER,
         bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION,
         0,
     );
     update(
         registers,
         Block::Bridge,
-        bridge::WINDOW_CAPABILITIES,
+        bridge::WINDOW_CAPABILITIES_REGISTER,
         bridge::PREFETCH_WINDOW_64_BIT,
         bridge::PREFETCH_WINDOW_64_BIT,
     );
@@ -349,7 +349,7 @@ fn poll_link(registers: &mut dyn Registers, glue_base: u32) -> (bool, u32, u32) 
     let mut link_status = 0;
     let mut link_up = false;
     while link_polls < LINK_POLLS {
-        link_status = registers.read(top_group, glue_base + glue::LINK_STATUS);
+        link_status = registers.read(top_group, glue_base + glue::LINK_STATUS_REGISTER);
         link_polls += 1;
         if link_status & glue::DATA_LINK_ACTIVE != 0 {
             link_up = true;
@@ -406,11 +406,11 @@ fn program_windows(registers: &mut dyn Registers, entries: &[Option<Entry>; 3]) 
 /// `pf_pcie.c` writes the whole word. The enable bit stays as the entry holds it, so the entry has
 /// to be enabled already, as it does for both BSD drivers.
 fn open_inbound_window(registers: &mut dyn Registers) {
-    let source = registers.read(Block::Bridge, bridge::INBOUND_SOURCE_LOW);
+    let source = registers.read(Block::Bridge, bridge::INBOUND_SOURCE_LOW_REGISTER);
     registers.write(
         Block::Bridge,
-        bridge::INBOUND_SOURCE_LOW,
+        bridge::INBOUND_SOURCE_LOW_REGISTER,
         (source & !bridge::TRANSLATION_SIZE_ORDER_MASK) | bridge::INBOUND_SIZE_ORDER,
     );
-    registers.write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH, 0);
+    registers.write(Block::Bridge, bridge::INBOUND_SOURCE_HIGH_REGISTER, 0);
 }

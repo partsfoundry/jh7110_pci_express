@@ -3,6 +3,18 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## Unreleased
+
+- Every register offset ends `_REGISTER`, as the naming rules ask, so an offset never reads as a
+  value: for example, `bridge::GENERAL_SETTINGS` is now `bridge::GENERAL_SETTINGS_REGISTER`,
+  `glue::LINK_STATUS` is now `glue::LINK_STATUS_REGISTER`, and `root_port::MEMORY_BASE_AND_LIMIT` is
+  now `root_port::MEMORY_BASE_AND_LIMIT_REGISTER`. The bridge's interrupt mask register is
+  `LOCAL_INTERRUPT_MASK_REGISTER`, its message-signaled interrupt address register is
+  `MESSAGE_SIGNALED_INTERRUPT_BUS_ADDRESS_REGISTER`, and the root port's base address registers are
+  `ROOT_PORT_BAR0_REGISTER` and `ROOT_PORT_BAR1_REGISTER`, the spelling `pci_configuration_space`
+  uses for `BAR0_REGISTER`. The full list is in `bridge`, `glue`, `physical_layer`,
+  `general_purpose_input_output` and `root_port`, and none keeps its old name.
+
 ## 0.1.0-pre.1
 
 - First version.

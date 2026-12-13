@@ -26,7 +26,7 @@
 //! and the system controller fields, and `StarFive`'s U-Boot tree for the `VisionFive` 2
 //! (`starfive_visionfive2.dts`, commit `c4c67bb66ae6`) gives the `PERST#` pins. Each spelled-out
 //! name carries a source's spelling as its alias, so a search for `GEN_SETTINGS` finds
-//! [`bridge::GENERAL_SETTINGS`].
+//! [`bridge::GENERAL_SETTINGS_REGISTER`].
 //!
 //! # BUGS
 //!
