@@ -6,9 +6,10 @@ bridge decodes is twice the size the caller asked for and overlaps whatever lies
 Expected to fail: the harness's assertion that `translated_size_bytes` decodes the size back.
 
 diff --git a/src/bridge.rs b/src/bridge.rs
+index a4d0ed2..9e40025 100644
 --- a/src/bridge.rs
 +++ b/src/bridge.rs
-@@ -156,7 +156,7 @@
+@@ -197,7 +197,7 @@ pub const fn outbound_window(
      }
      // At most 62, since `size_bytes` is a power of two of at least 4 KiB in a u64: always inside
      // the 6-bit field.

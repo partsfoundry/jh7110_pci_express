@@ -6,9 +6,10 @@ limit word rounds it, so the root port forwards memory past the end of the range
 Expected to fail: the harness's assertion that the decoded limit ends exactly at the window's end.
 
 diff --git a/src/root_port.rs b/src/root_port.rs
+index 380e24a..10be471 100644
 --- a/src/root_port.rs
 +++ b/src/root_port.rs
-@@ -88,7 +88,7 @@ pub const fn memory_base_and_limit(window: Window) -> Result<u32, Error> {
+@@ -95,7 +95,7 @@ pub const fn memory_base_and_limit(window: Window) -> Result<u32, Error> {
          Some(end) if end <= 0x1_0000_0000 => end,
          _ => return Err(Error::EndsAboveFourGibibytes),
      };

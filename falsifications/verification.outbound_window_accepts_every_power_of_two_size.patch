@@ -6,9 +6,10 @@ range gets no translation entry at all.
 Expected to fail: the harness's assertion that every power of two from 4 KiB up is accepted.
 
 diff --git a/src/bridge.rs b/src/bridge.rs
+index a4d0ed2..48e3c33 100644
 --- a/src/bridge.rs
 +++ b/src/bridge.rs
-@@ -184,7 +184,7 @@ pub const fn outbound_window(
+@@ -186,7 +186,7 @@ pub const fn outbound_window(
      if index >= OUTBOUND_ENTRIES {
          return Err(Error::EntryOutOfRange);
      }

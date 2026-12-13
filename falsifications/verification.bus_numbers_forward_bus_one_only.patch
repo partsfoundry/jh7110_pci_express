@@ -6,9 +6,10 @@ configuration request to bus 1 and the drive behind it never answers.
 Expected to fail: the harness's assertion that the subordinate byte reads `SECONDARY_BUS`.
 
 diff --git a/src/root_port.rs b/src/root_port.rs
+index 380e24a..a62fb9a 100644
 --- a/src/root_port.rs
 +++ b/src/root_port.rs
-@@ -70,7 +70,7 @@
+@@ -106,7 +106,7 @@ pub const fn memory_base_and_limit(window: Window) -> Result<u32, Error> {
  /// secondary latency timer the port reported.
  #[must_use]
  pub const fn bus_numbers(before: u32) -> u32 {
@@ -16,4 +17,4 @@ diff --git a/src/root_port.rs b/src/root_port.rs
 +    (before & 0xff00_0000) | ((SECONDARY_BUS as u32) << 8)
  }
  
- /// What [`configure`] found and wrote.
+ /// **What [`configure`] wrote and read back**: the port forwards bus [`SECONDARY_BUS`] and the
