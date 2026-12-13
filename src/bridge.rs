@@ -45,8 +45,8 @@ pub const PREFETCH_WINDOW_64_BIT: u32 = 1 << 3;
 /// The message reception word.
 #[doc(alias = "PMSG_SUPPORT_RX")]
 pub const MESSAGE_RECEPTION_REGISTER: u32 = 0x3f0;
-/// [`MESSAGE_RECEPTION_REGISTER`]: forward latency tolerance reporting messages. The bring-up clears it, as
-/// OpenBSD's, NetBSD's and FreeBSD's drivers do; none of them says why.
+/// [`MESSAGE_RECEPTION_REGISTER`]: forward latency tolerance reporting messages. The bring-up
+/// clears it, as OpenBSD's, NetBSD's and FreeBSD's drivers do; none of them says why.
 #[doc(alias = "PMSG_LTR_SUPPORT")]
 pub const LATENCY_TOLERANCE_REPORTING_RECEPTION: u32 = 1 << 2;
 
@@ -72,8 +72,8 @@ pub const MESSAGE_SIGNALED_INTERRUPT: u32 = 1 << 28;
 /// The root port's own type 1 configuration header, at this offset inside the bridge window.
 #[doc(alias = "CONFIG_SPACE_ADDR_OFFSET")]
 pub const ROOT_PORT_CONFIGURATION: u32 = 0x1000;
-/// The root port's first base address register (BAR), BAR0, inside the bridge window. The bring-up writes zero to it and to the word
-/// after it.
+/// The root port's first base address register (BAR), BAR0, inside the bridge window. The
+/// bring-up writes zero to it and to the word after it.
 pub const ROOT_PORT_BAR0_REGISTER: u32 = ROOT_PORT_CONFIGURATION + 0x10;
 /// The root port's BAR1, inside the bridge window.
 pub const ROOT_PORT_BAR1_REGISTER: u32 = ROOT_PORT_CONFIGURATION + 0x14;
@@ -102,8 +102,8 @@ pub const OUTBOUND_ENTRIES: u32 = 8;
 /// [`OUTBOUND_SOURCE_LOW_REGISTER`]: the entry is in use.
 #[doc(alias = "ATR_IMPL")]
 pub const TRANSLATION_ENABLE: u32 = 1 << 0;
-/// [`OUTBOUND_SOURCE_LOW_REGISTER`]: the size field, bits 6:1, holding `log2(size) - 1`: `PolarFire`'s
-/// `pf_pcie_types.h` gives a window of `2^(ATR_SIZE + 1)` bytes, and FreeBSD's
+/// [`OUTBOUND_SOURCE_LOW_REGISTER`]: the size field, bits 6:1, holding `log2(size) - 1`:
+/// `PolarFire`'s `pf_pcie_types.h` gives a window of `2^(ATR_SIZE + 1)` bytes, and FreeBSD's
 /// `jh7110_pcie_set_atr` writes `ilog2(size) - 1`.
 #[doc(alias = "PLDA_ATR_SIZE_MASK")]
 pub const TRANSLATION_SIZE_ORDER_MASK: u32 = 0x3f << 1;
@@ -122,12 +122,12 @@ pub const INBOUND_SOURCE_LOW_REGISTER: u32 = 0x600;
 /// The inbound entry's source address, bits 63:32.
 #[doc(alias = "ATR0_PCIE_WIN0_SRC_ADDR")]
 pub const INBOUND_SOURCE_HIGH_REGISTER: u32 = 0x604;
-/// The size field the bring-up sets in [`INBOUND_SOURCE_LOW_REGISTER`], already shifted: `0x25` (FreeBSD's
-/// `ATR0_PCIE_ATR_SIZE`, which its driver shifts as it writes), a window of 2^38 bytes (256 GiB)
-/// from bus address 0, so that a device's direct memory access reaches all of memory. It is the
-/// field's value, so it replaces what [`TRANSLATION_SIZE_ORDER_MASK`] covers. NetBSD's
-/// `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` OR it into the word instead; OpenBSD's
-/// driver leaves the entry as it finds it.
+/// The size field the bring-up sets in [`INBOUND_SOURCE_LOW_REGISTER`], already shifted: `0x25`
+/// (FreeBSD's `ATR0_PCIE_ATR_SIZE`, which its driver shifts as it writes), a window of 2^38
+/// bytes (256 GiB) from bus address 0, so that a device's direct memory access reaches all of
+/// memory. It is the field's value, so it replaces what [`TRANSLATION_SIZE_ORDER_MASK`] covers.
+/// NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` OR it into the word
+/// instead; OpenBSD's driver leaves the entry as it finds it.
 pub const INBOUND_SIZE_ORDER: u32 = 0x25 << 1;
 
 /// The smallest window an entry translates: 4 KiB, the granule its source address keeps.
@@ -170,8 +170,8 @@ impl core::error::Error for Error {}
 /// drivers assign them. Refuses an index past the table ([`Error::EntryOutOfRange`]), a size below
 /// [`MINIMUM_TRANSLATION_BYTES`] ([`Error::SizeBelowMinimum`]) and a size that is not a power of
 /// two ([`Error::SizeNotPowerOfTwo`]) and a processor address that is not a multiple of the size
-/// ([`Error::PhysicalAddressNotAligned`]). The processor address must be aligned to the size, so the
-/// low 12 bits the hardware reads as the size and enable fields are clear.
+/// ([`Error::PhysicalAddressNotAligned`]). The processor address must be aligned to the size,
+/// so the low 12 bits the hardware reads as the size and enable fields are clear.
 ///
 /// # Errors
 ///

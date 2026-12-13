@@ -127,8 +127,8 @@ drivers leave unnamed. The JH7110 technical reference manual gives the memory ma
 documentation names each file's revision or commit.
 
 Each spelled-out constant carries a source's spelling as a `doc(alias)`, so searching the
-documentation for `GEN_SETTINGS` finds `bridge::GENERAL_SETTINGS_REGISTER`. Where the sources differ, the
-crate documentation says which one the code follows.
+documentation for `GEN_SETTINGS` finds `bridge::GENERAL_SETTINGS_REGISTER`. Where the sources
+differ, the crate documentation says which one the code follows.
 
 ## Build, test and prove
 

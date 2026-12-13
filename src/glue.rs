@@ -36,8 +36,8 @@ pub const ROOT_PORT_NOT_ENDPOINT: u32 = 1 << 8;
 /// The link status word.
 #[doc(alias = "STG_SYSCON_LNKSTA_OFFSET")]
 pub const LINK_STATUS_REGISTER: u32 = 0x170;
-/// [`LINK_STATUS_REGISTER`]: the data link layer is up. All three BSD drivers poll this bit. The technical
-/// reference manual lists port 0's word (`STG SYSCON` offset `0x1b8`) only as
+/// [`LINK_STATUS_REGISTER`]: the data link layer is up. All three BSD drivers poll this bit.
+/// The technical reference manual lists port 0's word (`STG SYSCON` offset `0x1b8`) only as
 /// `u0_plda_pcie_test_out_pcie_127_96_`, a test output with no meaning given for each bit.
 #[doc(alias = "STG_DATA_LINK_ACTIVE", alias = "STG_LINK_UP")]
 pub const DATA_LINK_ACTIVE: u32 = 1 << 5;

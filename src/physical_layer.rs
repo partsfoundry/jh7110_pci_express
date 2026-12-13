@@ -22,9 +22,10 @@ pub const OSCILLATOR_GAIN_FINE_TUNE_SIGNALS: u32 = 0xc;
 /// The PHY's PLL control word. NetBSD's `jh7110_pciephy.c` names it and never writes it.
 #[doc(alias = "PCIE_USB3_PHY_PLL_CTL")]
 pub const PHASE_LOCKED_LOOP_CONTROL_REGISTER: u32 = 0x7c;
-/// [`PHASE_LOCKED_LOOP_CONTROL_REGISTER`] and [`USB_SELECT_REGISTER`]: the USB 3 PHY is on. Cleared for PCI
-/// Express. In [`USB_SELECT_REGISTER`] the manual names it `u0_plda_pcie_usb3_phy_enable`, reset value 0;
-/// in [`PHASE_LOCKED_LOOP_CONTROL_REGISTER`] no BSD driver and no public document names the bit.
+/// [`PHASE_LOCKED_LOOP_CONTROL_REGISTER`] and [`USB_SELECT_REGISTER`]: the USB 3 PHY is on.
+/// Cleared for PCI Express. In [`USB_SELECT_REGISTER`] the manual names it
+/// `u0_plda_pcie_usb3_phy_enable`, reset value 0; in [`PHASE_LOCKED_LOOP_CONTROL_REGISTER`] no
+/// BSD driver and no public document names the bit.
 #[doc(alias = "u0_plda_pcie_usb3_phy_enable")]
 pub const USB3_PHYSICAL_LAYER_ENABLE: u32 = 1 << 4;
 /// Port 0's PHY mode word in the STG system controller (the tree's first `stg-syscon` cell).
@@ -37,8 +38,8 @@ pub const USB_SELECT_REGISTER: u32 = 0x1f4;
 /// [`USB_SELECT_REGISTER`]: the USB 3 bus width field, bits 3:2.
 #[doc(alias = "u0_plda_pcie_usb3_bus_width")]
 pub const USB3_BUS_WIDTH_MASK: u32 = 0x3 << 2;
-/// [`USB_SELECT_REGISTER`]: the bus width the PCI Express mode selects, 2 in the field, which is its reset
-/// value.
+/// [`USB_SELECT_REGISTER`]: the bus width the PCI Express mode selects, 2 in the field, which
+/// is its reset value.
 pub const USB3_BUS_WIDTH: u32 = 1 << 3;
 /// Port 0's PHY connection word in the SYS system controller (the tree's `sys-syscon` cell).
 pub const CONNECT_REGISTER: u32 = 0x18;
