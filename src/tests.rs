@@ -815,6 +815,7 @@ struct RecordingPort {
     vendor: u32,
     header: u32,
     memory_base_and_limit: u32,
+    bus_numbers: u32,
     writes: Vec<(u32, u32)>,
 }
 
@@ -824,6 +825,7 @@ impl RecordingPort {
             vendor,
             header,
             memory_base_and_limit: 0,
+            bus_numbers: 0,
             writes: Vec::new(),
         }
     }
@@ -834,6 +836,7 @@ impl ConfigurationAccess for RecordingPort {
         match register.offset() {
             0 => self.vendor,
             0x0c => self.header,
+            0x18 => self.bus_numbers,
             0x20 => self.memory_base_and_limit,
             _ => 0,
         }
@@ -895,6 +898,17 @@ fn configure_refusal_passes_through_question_mark() {
         forward(&mut absent, PortNumber::One.mainline().memory_32_bit),
         Err(root_port::ConfigureError::Absent)
     );
+}
+
+#[test]
+fn forwarding_reports_the_bus_numbers_read_back() {
+    let mut port = RecordingPort::new(0x0000_1556, 0x0001_0000);
+    // Primary 0, secondary 0x05, subordinate 0x1f: bits 15:8 and 23:16 of the bus numbers word.
+    port.bus_numbers = 0x001f_0500;
+    let forwarding =
+        root_port::configure(&mut port, PortNumber::One.mainline().memory_32_bit).unwrap();
+    assert_eq!(forwarding.secondary_bus(), 0x05);
+    assert_eq!(forwarding.subordinate_bus(), 0x1f);
 }
 
 #[test]
