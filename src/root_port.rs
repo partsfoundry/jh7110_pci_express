@@ -148,20 +148,18 @@ pub enum ConfigureError {
 }
 
 impl core::fmt::Display for ConfigureError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+    fn fmt(&self, formatter: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::Absent => {
-                f.write_str("root port answered no vendor: configuration space is not decoding")
-            }
+            Self::Absent => formatter
+                .write_str("root port answered no vendor: configuration space is not decoding"),
             Self::NotABridge { header_type } => {
                 write!(
                     f,
                     "root port has header type {header_type}, not a bridge's type 1"
                 )
             }
-            Self::WindowUnusable => {
-                f.write_str("memory window cannot be expressed in the memory base and limit word")
-            }
+            Self::WindowUnusable => formatter
+                .write_str("memory window cannot be expressed in the memory base and limit word"),
         }
     }
 }
