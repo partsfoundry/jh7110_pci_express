@@ -216,23 +216,17 @@ impl core::error::Error for ConfigureError {
 /// use jh7110_pci_express::root_port::ConfigureError;
 /// use jh7110_pci_express::{PortNumber, root_port};
 /// use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
-///
 /// struct RootPort(std::collections::HashMap<u32, u32>);
-///
 /// impl ConfigurationAccess for RootPort {
 ///     fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
 ///         self.0.get(&register.offset()).copied().unwrap_or(0)
 ///     }
-///
 ///     fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
 ///         self.0.insert(register.offset(), value);
 ///     }
 /// }
-///
 /// # fn main() -> Result<(), ConfigureError> {
-/// let mut port = RootPort(std::collections::HashMap::new());
-/// port.0.insert(0x00, 0x0000_1556);
-/// port.0.insert(0x0c, 0x0001_0000);
+/// let mut port = RootPort([(0x00, 0x0000_1556), (0x0c, 0x0001_0000)].into());
 /// let memory = PortNumber::One.mainline().memory_32_bit;
 /// let forwarding = root_port::configure(&mut port, memory)?;
 /// assert_eq!(forwarding.secondary_bus(), 1);
