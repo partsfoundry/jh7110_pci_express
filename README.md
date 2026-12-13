@@ -250,7 +250,7 @@ None of them brings up the JH7110's PCI Express root complex, or any XpressRICH 
   host bring-up.
 
 This crate is the bring-up alone: the bridge's registers, the system top group glue, the physical
-layer and the `PERST#` pin, in the order the three BSD drivers bring the controller up, with no
+layer and the `PERST#` pin, in the order the three BSD drivers bring the controller up. It has no
 unsafe code and no memory-mapped access of its own. A caller walks the bus it opens with
 `pci_configuration_space`, which this crate depends on, or with `pcie`.
 
