@@ -1,5 +1,7 @@
 # jh7110_pci_express
 
+[![crates.io](https://img.shields.io/crates/v/jh7110_pci_express.svg)](https://crates.io/crates/jh7110_pci_express)
+[![docs.rs](https://img.shields.io/docsrs/jh7110_pci_express)](https://docs.rs/jh7110_pci_express)
 [![check](https://github.com/partsfoundry/jh7110_pci_express/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_pci_express/actions/workflows/ci.yml?query=branch%3Amain)
 [![proofs](https://github.com/partsfoundry/jh7110_pci_express/actions/workflows/proofs.yml/badge.svg?branch=main)](https://github.com/partsfoundry/jh7110_pci_express/actions/workflows/proofs.yml?query=branch%3Amain)
 [![license](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-blue.svg)](https://github.com/partsfoundry/jh7110_pci_express#license)
