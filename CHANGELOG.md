@@ -3,6 +3,22 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
+## 0.1.0
+
+- First release. The StarFive JH7110 Peripheral Component Interconnect (PCI) Express root complex
+  as pure logic: the PLDA XpressRICH bridge registers, the StarFive glue and physical layer, the
+  bring-up sequence that takes a link from fundamental reset to a working port, and the root port's
+  bus and memory window assignment. `no_std`, no allocation, no `unsafe` code, and one dependency,
+  `pci_configuration_space`, which walks the configuration space a bring-up opens.
+- `root_port::configure` returns `Result<Forwarding, ConfigureError>`, so a caller passes a refusal
+  on with `?`, and `Forwarding` gives the bus numbers and the memory window decoded.
+- Every register offset ends `_REGISTER`, and every constant that covers more than one bit ends
+  `_MASK`, so an offset never reads as a value.
+- `BroughtUp` reports what the hardware answered through accessors (`is_link_up()`, `link_polls()`,
+  `link_status()`, `windows()`), so a value can join the struct without breaking a caller.
+- The two sections below record the pre-release work of `0.1.0-pre.2` and `0.1.0-pre.1`, neither of
+  which was published.
+
 ## 0.1.0-pre.2
 
 - Every register offset ends `_REGISTER`, as the naming rules ask, so an offset never reads as a
