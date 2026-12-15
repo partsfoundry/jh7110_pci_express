@@ -1,6 +1,6 @@
 [package]
 name = "jh7110_pci_express"
-version = "0.1.0-pre.2"
+version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
 description = "StarFive JH7110 PCI Express root complex logic: the PLDA XpressRICH bridge, the StarFive glue and the bring-up sequence"
@@ -9,14 +9,13 @@ repository = "https://github.com/partsfoundry/jh7110_pci_express"
 readme = "README.md"
 keywords = ["no-std", "pcie", "jh7110", "starfive", "risc-v"]
 categories = ["no-std", "no-std::no-alloc", "embedded", "hardware-support"]
-publish = false
 
 # no_std for a kernel, std for host tests. This crate owns register offsets, bit positions, the
 # bring-up sequence and the root port's bus and window assignment, over a register bus the caller
 # supplies. No unsafe code and no raw pointer in here; the volatile MMIO is the caller's.
 
 [dependencies]
-pci_configuration_space = { version = "0.1.0-pre.2", git = "https://github.com/partsfoundry/pci_configuration_space", rev = "50485b72c84376250084f55a5c497b2bc95e1c17" }
+pci_configuration_space = "0.1.0"
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.
