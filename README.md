@@ -136,7 +136,7 @@ You need `git` and a Rust toolchain installed with [rustup](https://rustup.rs), 
 minimum version at the foot of this page. `cargo test` also needs a C linker, which rustup does not
 install: on Debian or Ubuntu, `apt install build-essential`; on macOS, `xcode-select --install`.
 `cargo build` of the library needs none. The build needs network access: it fetches the
-`pci_configuration_space` dependency from its GitHub repository at the revision `Cargo.toml` pins.
+`pci_configuration_space` dependency from crates.io, where `Cargo.toml` takes it.
 Get the source and build from its top directory:
 
 ```sh
