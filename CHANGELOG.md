@@ -5,11 +5,11 @@ sentence beside it.
 
 ## 0.1.0
 
-- First release. The StarFive JH7110 Peripheral Component Interconnect (PCI) Express root complex
-  as pure logic: the XpressRICH bridge registers, the StarFive glue and physical layer, the
-  bring-up sequence that takes a link from fundamental reset to a working port, and the root port's
-  bus and memory window assignment. `no_std`, no allocation, no `unsafe` code, and one dependency,
-  `pci_configuration_space`, which walks the configuration space a bring-up opens.
+- First release. It is the StarFive JH7110 Peripheral Component Interconnect (PCI) Express root
+  complex as pure logic: the XpressRICH bridge registers, the StarFive glue and physical layer,
+  and the bring-up sequence that takes a link from fundamental reset to a working port. It also
+  assigns the root port's bus and memory windows. `no_std`, no allocation, no `unsafe` code, and
+  one dependency, `pci_configuration_space`, which walks the configuration space a bring-up opens.
 - `root_port::configure` returns `Result<Forwarding, ConfigureError>`, so a caller passes a refusal
   on with `?`, and `Forwarding` gives the bus numbers and the memory window decoded.
 - Every register offset ends `_REGISTER`, and every constant that covers more than one bit ends
