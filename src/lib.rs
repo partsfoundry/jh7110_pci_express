@@ -29,7 +29,6 @@
 //! [`bridge::GENERAL_SETTINGS_REGISTER`].
 //!
 //! # BUGS
-//!
 //! - The fundamental reset pin's (`PERST#`) pad keeps reset's input enable, Schmitt trigger and
 //!   bias. OpenBSD's `stfpinctrl_jh7110_config_pin` clears them; an output does not need them.
 //! - The root port forwards no prefetchable range; `root_port::configure` closes that window.
@@ -38,27 +37,39 @@
 //! - Nothing sets inbound entry 0's enable bit; direct memory access relies on reset or firmware
 //!   leaving it set, as NetBSD's `jh7110_pcie_atr_init` and FreeBSD's `jh7110_pcie_set_atr` do.
 //! - Nothing programs the bridge's interrupt registers, which [`bridge`] names.
+//!
+//! Name: ratified 2026-12-16 (UTC).
 
 // Compile the README's example as a documentation test, so it cannot drift from the code.
 #[cfg(doctest)]
 #[doc = include_str!("../README.md")]
 struct ReadmeDoctests;
 
+/// The bridge module: its registers and address translation table.
+/// Name: ratified 2026-12-16 (UTC).
 pub mod bridge;
 mod bring_up;
-pub mod general_purpose_input_output;
+/// The words of the general-purpose input and output controller.
+/// Name: ratified 2026-12-16 (UTC).
+pub mod general_purpose_io;
+/// The port glue words.
+/// Name: ratified 2026-12-16 (UTC).
 pub mod glue;
+/// The physical layer words and the port 0 mode bits.
+/// Name: ratified 2026-12-16 (UTC).
 pub mod physical_layer;
 mod port;
+/// The root port bus numbers and forwarding windows.
+/// Name: ratified 2026-12-16 (UTC).
 pub mod root_port;
 
 pub use bring_up::{
-    Block, BringUpError, BroughtUp, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS,
+    Block, BringUpError, BroughtUp, LINK_POLL_COUNT, LINK_POLL_INTERVAL_MILLISECONDS,
     RESET_HOLD_MILLISECONDS, Registers, bring_up,
 };
 pub use port::{
-    PHYSICAL_LAYER_SIZE_BYTES, Port, PortNumber, SYSTEM_CONTROLLER,
-    SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT, SYSTEM_TOP_GROUP_CONTROLLER, Window,
+    PHYSICAL_LAYER_SIZE_BYTES, Port, PortNumber, SYSTEM_CONTROLLER, SYSTEM_GENERAL_PURPOSE_IO,
+    SYSTEM_TOP_GROUP_CONTROLLER, Window,
 };
 
 #[cfg(kani)]

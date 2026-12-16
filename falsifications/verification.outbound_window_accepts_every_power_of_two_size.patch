@@ -5,11 +5,13 @@ range gets no translation entry at all.
 
 Expected to fail: the harness's assertion that every power of two from 4 KiB up is accepted.
 
+Region: 1 src/bridge.rs - sha256:68618b50054aa7ba2325ea2f7fbadbdae70bb34db69892f33981e85d7bc5e7f8
+
 diff --git a/src/bridge.rs b/src/bridge.rs
 index a4d0ed2..48e3c33 100644
 --- a/src/bridge.rs
 +++ b/src/bridge.rs
-@@ -186,7 +186,7 @@ pub const fn outbound_window(
+@@ -227,7 +227,7 @@
      if index >= OUTBOUND_ENTRIES {
          return Err(Error::EntryOutOfRange);
      }

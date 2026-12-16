@@ -31,7 +31,7 @@ fn outbound_window_round_trips_its_size() {
         let source = entry[1].1;
         assert_eq!(bridge::translated_size_bytes(source), Some(size_bytes));
         assert_eq!(
-            source & 0xfff & !(bridge::TRANSLATION_SIZE_ORDER_MASK | 1),
+            source & 0xfff & !(bridge::TRANSLATION_SIZE_EXPONENT_MASK | 1),
             0
         );
         assert_eq!(processor_physical_address & (size_bytes - 1), 0);

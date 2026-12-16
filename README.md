@@ -90,7 +90,7 @@ let brought_up = bring_up(&mut registers, &port).expect("every reset released");
 // Memory never trains a link, so the bring-up reports the link down and still programs the
 // three outbound windows: configuration, 32-bit memory and prefetchable memory.
 assert!(!brought_up.is_link_up());
-assert_eq!(brought_up.windows(), 3);
+assert_eq!(brought_up.window_count(), 3);
 
 // The words `root_port::configure` writes: buses 0, 1 and 1, and the 32-bit range forwarded.
 assert_eq!(root_port::bus_numbers(0), 0x0001_0100);
