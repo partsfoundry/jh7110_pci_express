@@ -4,8 +4,8 @@ use pci_configuration_space::{
 
 use crate::simulation::{Event, NON_VOLATILE_MEMORY_EXPRESS_CLASS, Simulated};
 use crate::{
-    Block, BringUpError, LINK_POLL_INTERVAL_MILLISECONDS, LINK_POLLS, PortNumber, Window, bridge,
-    bring_up, glue, root_port,
+    Block, BringUpError, LINK_POLL_COUNT, LINK_POLL_INTERVAL_MILLISECONDS, PortNumber, Window,
+    bridge, bring_up, glue, root_port,
 };
 
 fn walk_all(simulated: &mut Simulated) -> Vec<Function> {
@@ -71,8 +71,8 @@ fn bring_up_trains_the_link_and_programs_three_windows() {
     let mut simulated = Simulated::new(PortNumber::One);
     let brought_up = bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
     assert!(brought_up.is_link_up());
-    assert_eq!(brought_up.link_polls(), 1);
-    assert_eq!(brought_up.windows(), 3);
+    assert_eq!(brought_up.link_poll_count(), 1);
+    assert_eq!(brought_up.window_count(), 3);
     assert_eq!(
         brought_up.link_status() & glue::DATA_LINK_ACTIVE,
         glue::DATA_LINK_ACTIVE
@@ -84,7 +84,7 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     let mut simulated = Simulated::new(PortNumber::One);
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
-    let base = PortNumber::One.system_top_group_controller_base();
+    let base = PortNumber::One.system_top_group_controller_offset_bytes();
     let position = |wanted: &dyn Fn(&Event) -> bool| {
         simulated
             .events
@@ -98,7 +98,7 @@ fn bring_up_sets_the_glue_and_clocks_before_the_pins_and_windows() {
     });
     let clocks = position(&|event| *event == Event::ClocksAndResets);
     let first_pin_word =
-        position(&|event| matches!(event, Event::Write(Block::GeneralPurposeInputOutput, _, _)));
+        position(&|event| matches!(event, Event::Write(Block::GeneralPurposeIo, _, _)));
     let root_port_enable = position(&|event| {
         matches!(
             event,
@@ -215,8 +215,8 @@ fn an_empty_slot_reports_link_down_after_every_poll_and_still_programs_windows()
     simulated.device_fitted = false;
     let brought_up = bring_up(&mut simulated, &PortNumber::One.mainline()).unwrap();
     assert!(!brought_up.is_link_up());
-    assert_eq!(brought_up.link_polls(), LINK_POLLS);
-    assert_eq!(brought_up.windows(), 3);
+    assert_eq!(brought_up.link_poll_count(), LINK_POLL_COUNT);
+    assert_eq!(brought_up.window_count(), 3);
     // The root port still answers, and nothing is behind it.
     let found = walk_all(&mut simulated);
     assert_eq!(found.len(), 1);
@@ -229,13 +229,13 @@ fn a_stuck_reset_stops_before_the_fundamental_reset() {
     simulated.resets_stick = true;
     assert_eq!(
         bring_up(&mut simulated, &PortNumber::One.mainline()),
-        Err(BringUpError::ClocksAndResets)
+        Err(BringUpError::ClocksAndResetsNotReleased)
     );
     assert!(
         !simulated
             .events
             .iter()
-            .any(|event| matches!(event, Event::Write(Block::GeneralPurposeInputOutput, _, _)))
+            .any(|event| matches!(event, Event::Write(Block::GeneralPurposeIo, _, _)))
     );
 }
 
@@ -246,7 +246,7 @@ fn a_window_that_is_not_a_power_of_two_is_refused_by_index() {
     port.memory_32_bit.size_bytes = 0x600_0000;
     assert_eq!(
         bring_up(&mut simulated, &port),
-        Err(BringUpError::Window {
+        Err(BringUpError::WindowNotExpressible {
             index: 1,
             source: bridge::Error::SizeNotPowerOfTwo
         })
@@ -262,7 +262,7 @@ fn an_unaligned_prefetchable_window_is_refused_before_any_write() {
     window.physical_address += 0x1000;
     assert_eq!(
         bring_up(&mut simulated, &port),
-        Err(BringUpError::Window {
+        Err(BringUpError::WindowNotExpressible {
             index: 2,
             source: bridge::Error::PhysicalAddressNotAligned
         })
@@ -273,7 +273,7 @@ fn an_unaligned_prefetchable_window_is_refused_before_any_write() {
 #[test]
 fn a_bring_up_error_describes_only_its_own_level_and_hands_back_its_source() {
     use core::error::Error as _;
-    let window = BringUpError::Window {
+    let window = BringUpError::WindowNotExpressible {
         index: 1,
         source: bridge::Error::SizeNotPowerOfTwo,
     };
@@ -291,14 +291,14 @@ fn a_bring_up_error_describes_only_its_own_level_and_hands_back_its_source() {
             .is_none()
     );
     assert_eq!(
-        BringUpError::ClocksAndResets.to_string(),
+        BringUpError::ClocksAndResetsNotReleased.to_string(),
         "a reset of the port did not release"
     );
     assert_eq!(
         window.source().map(ToString::to_string).as_deref(),
         Some("window size is not a power of two")
     );
-    assert!(BringUpError::ClocksAndResets.source().is_none());
+    assert!(BringUpError::ClocksAndResetsNotReleased.source().is_none());
 }
 
 #[test]
@@ -321,7 +321,7 @@ fn the_last_reset_pin_the_controller_has_lands_in_the_top_byte() {
     for word in [0x3c, 0x7c] {
         simulated
             .words
-            .insert((Block::GeneralPurposeInputOutput, word), 0xffff_ffff);
+            .insert((Block::GeneralPurposeIo, word), 0xffff_ffff);
     }
     let mut port = PortNumber::One.mainline();
     port.reset_pin = Some(63);
@@ -330,7 +330,7 @@ fn the_last_reset_pin_the_controller_has_lands_in_the_top_byte() {
         .events
         .iter()
         .filter_map(|event| match *event {
-            Event::Write(Block::GeneralPurposeInputOutput, offset, value) => Some((offset, value)),
+            Event::Write(Block::GeneralPurposeIo, offset, value) => Some((offset, value)),
             _ => None,
         })
         .collect();
@@ -368,7 +368,10 @@ fn the_non_volatile_memory_express_controller_is_hidden_until_the_root_port_forw
 
     let after = walk_all(&mut simulated);
     assert_eq!(after.len(), 2);
-    assert_eq!(after[0].bus_device_function(), root_port::LOCATION);
+    assert_eq!(
+        after[0].bus_device_function(),
+        root_port::ROOT_PORT_LOCATION
+    );
     let bridge = after[0].bridge().unwrap();
     assert_eq!(
         (bridge.primary(), bridge.secondary(), bridge.subordinate()),
@@ -472,7 +475,7 @@ fn bus_numbers_keep_the_latency_timer() {
 
 #[test]
 fn reset_pin_fields_land_in_their_byte() {
-    use crate::general_purpose_input_output::word_and_shift;
+    use crate::general_purpose_io::word_and_shift;
     assert_eq!(word_and_shift(26), (24, 16));
     assert_eq!(word_and_shift(28), (28, 0));
 }
@@ -496,8 +499,8 @@ fn register_fields_hold_the_values_their_sources_name() {
     assert_eq!(bridge::LATENCY_TOLERANCE_REPORTING_RECEPTION, 0x4);
     assert_eq!(bridge::LEGACY_INTERRUPTS_MASK, 0x0f00_0000);
     assert_eq!(bridge::MESSAGE_SIGNALED_INTERRUPT, 0x1000_0000);
-    assert_eq!(bridge::ROOT_PORT_BAR0_REGISTER, 0x1010);
-    assert_eq!(bridge::ROOT_PORT_BAR1_REGISTER, 0x1014);
+    assert_eq!(bridge::ROOT_PORT_BASE_ADDRESS_REGISTER_0, 0x1010);
+    assert_eq!(bridge::ROOT_PORT_BASE_ADDRESS_REGISTER_1, 0x1014);
     assert_eq!(bridge::TRANSLATION_ENABLE, 0x1);
     assert_eq!(glue::READ_CHANNEL_MASK, 0x007f_ff00);
     assert_eq!(glue::CLOCK_REQUEST, 0x0040_0000);
@@ -508,14 +511,14 @@ fn register_fields_hold_the_values_their_sources_name() {
     assert_eq!(physical_layer::USB_POWER_DOWN_RESET_SPLIT, 0x0002_0000);
     assert_eq!(bridge::INBOUND_SOURCE_LOW_REGISTER, 0x600);
     assert_eq!(bridge::INBOUND_SOURCE_HIGH_REGISTER, 0x604);
-    assert_eq!(bridge::INBOUND_SIZE_ORDER, 0x25 << 1);
+    assert_eq!(bridge::INBOUND_SIZE_EXPONENT, 0x25 << 1);
 }
 
 /// OpenBSD's and NetBSD's drivers read the link status 100 times, 1 millisecond apart: about 100
 /// milliseconds in all. A budget of 10 reads 90 milliseconds apart waited 900.
 #[test]
 fn the_link_poll_budget_is_a_hundred_reads_a_millisecond_apart() {
-    assert_eq!(LINK_POLLS, 100);
+    assert_eq!(LINK_POLL_COUNT, 100);
     assert_eq!(LINK_POLL_INTERVAL_MILLISECONDS, 1);
 }
 
@@ -593,8 +596,14 @@ fn bring_up_keeps_an_inbound_window_earlier_firmware_opened() {
 
 #[test]
 fn each_port_has_its_own_glue_block_and_physical_layer() {
-    assert_eq!(PortNumber::Zero.system_top_group_controller_base(), 0x48);
-    assert_eq!(PortNumber::One.system_top_group_controller_base(), 0x1f8);
+    assert_eq!(
+        PortNumber::Zero.system_top_group_controller_offset_bytes(),
+        0x48
+    );
+    assert_eq!(
+        PortNumber::One.system_top_group_controller_offset_bytes(),
+        0x1f8
+    );
     assert_eq!(
         PortNumber::Zero.physical_layer_physical_address(),
         0x1021_0000
@@ -798,14 +807,14 @@ fn port_zero_drives_its_reset_pin_in_the_third_byte() {
     for word in [0x18, 0x58] {
         simulated
             .words
-            .insert((Block::GeneralPurposeInputOutput, word), 0xffff_ffff);
+            .insert((Block::GeneralPurposeIo, word), 0xffff_ffff);
     }
     let _ = bring_up(&mut simulated, &PortNumber::Zero.mainline());
     let pin_writes: Vec<(u32, u32)> = simulated
         .events
         .iter()
         .filter_map(|event| match *event {
-            Event::Write(Block::GeneralPurposeInputOutput, offset, value) => Some((offset, value)),
+            Event::Write(Block::GeneralPurposeIo, offset, value) => Some((offset, value)),
             _ => None,
         })
         .collect();

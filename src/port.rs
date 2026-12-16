@@ -2,26 +2,33 @@
 //! the shared system controller windows a bring-up also writes.
 
 /// **A window of the processor's physical address space.**
+/// Name: ratified 2026-12-16 (UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Window {
     /// The first byte.
+    /// Name: ratified 2026-12-16 (UTC).
     pub physical_address: u64,
     /// The length.
+    /// Name: ratified 2026-12-16 (UTC).
     pub size_bytes: u64,
 }
 
 /// **Which of the JH7110's two root ports**, numbered as the technical reference manual's
 /// `PCIE0` and `PCIE1` and as the tree's `linux,pci-domain` property gives them.
+/// Name: ratified 2026-12-16 (UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PortNumber {
     /// `pcie@940000000`: the board's USB 3 controller on a `VisionFive` 2.
+    /// Name: ratified 2026-12-16 (UTC).
     Zero,
     /// `pcie@9c0000000`: the M.2 M-key slot on a `VisionFive` 2.
+    /// Name: ratified 2026-12-16 (UTC).
     One,
 }
 
 impl PortNumber {
     /// The port from its PCI domain number, or `None` for any other.
+    /// Name: ratified 2026-12-16 (UTC).
     #[must_use]
     pub const fn from_domain(domain: u32) -> Option<Self> {
         match domain {
@@ -32,10 +39,11 @@ impl PortNumber {
     }
 
     /// Where this port's words start in the STG system controller.
+    /// Name: ratified 2026-12-16 (UTC).
     #[doc(alias = "STG_SYSCON_PCIE0_BASE")]
     #[doc(alias = "STG_SYSCON_PCIE1_BASE")]
     #[must_use]
-    pub const fn system_top_group_controller_base(self) -> u32 {
+    pub const fn system_top_group_controller_offset_bytes(self) -> u32 {
         match self {
             Self::Zero => 0x48,
             Self::One => 0x1f8,
@@ -44,6 +52,7 @@ impl PortNumber {
 
     /// The port's PHY window, `pciephy0` or `pciephy1`: the `PCIE0 PHY` and `PCIE1 PHY` rows of the
     /// technical reference manual's system memory map.
+    /// Name: ratified 2026-12-16 (UTC).
     #[must_use]
     pub const fn physical_layer_physical_address(self) -> u64 {
         match self {
@@ -61,6 +70,7 @@ impl PortNumber {
     /// tree's `reg` gives them. The manual's rows and `StarFive`'s U-Boot `jh7110.dtsi` give 16 MiB
     /// and 256 MiB. Both fit the rows, and which a board needs is unsettled until one runs the
     /// larger windows.
+    /// Name: ratified 2026-12-16 (UTC).
     #[must_use]
     pub const fn mainline(self) -> Port {
         match self {
@@ -110,39 +120,50 @@ impl PortNumber {
 
 /// **One root port, as its tree node describes it.** The PCI side of each memory window equals
 /// its processor side on the JH7110, as both trees' `ranges` give it.
+/// Name: ratified 2026-12-16 (UTC).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Port {
     /// Which port.
+    /// Name: ratified 2026-12-16 (UTC).
     pub number: PortNumber,
     /// The bridge's register window, `reg-names = "apb"`.
+    /// Name: ratified 2026-12-16 (UTC).
     pub bridge: Window,
     /// The configuration window, `reg-names = "cfg"`, ECAM-shaped once [`bring_up`](crate::bring_up()) has run.
+    /// Name: ratified 2026-12-16 (UTC).
     pub configuration: Window,
     /// The 32-bit non-prefetchable memory range the kernel places base address registers in.
+    /// Name: ratified 2026-12-16 (UTC).
     pub memory_32_bit: Window,
     /// The 64-bit prefetchable memory range, if the tree names one.
+    /// Name: ratified 2026-12-16 (UTC).
     pub prefetch_memory: Option<Window>,
     /// The `PERST#` pin in the SYS GPIO controller, active low, if the tree names one.
     /// [`bring_up`](crate::bring_up) refuses a pin at or above
-    /// [`PINS`](crate::general_purpose_input_output::PINS).
+    /// [`PINS`](crate::general_purpose_io::PINS).
+    /// Name: ratified 2026-12-16 (UTC).
     pub reset_pin: Option<u32>,
 }
 
 /// **The STG system controller's window**, which holds both ports' glue words and port 0's PHY
 /// mode bits.
+/// Name: ratified 2026-12-16 (UTC).
 pub const SYSTEM_TOP_GROUP_CONTROLLER: Window = Window {
     physical_address: 0x1024_0000,
     size_bytes: 0x1000,
 };
 /// **The SYS system controller's window**, which holds port 0's PHY split-reset bit.
+/// Name: ratified 2026-12-16 (UTC).
 pub const SYSTEM_CONTROLLER: Window = Window {
     physical_address: 0x1303_0000,
     size_bytes: 0x1000,
 };
 /// **The SYS GPIO controller's window**, `sysgpio`, which drives each port's `PERST#`.
-pub const SYSTEM_GENERAL_PURPOSE_INPUT_OUTPUT: Window = Window {
+/// Name: ratified 2026-12-16 (UTC).
+pub const SYSTEM_GENERAL_PURPOSE_IO: Window = Window {
     physical_address: 0x1304_0000,
     size_bytes: 0x1000,
 };
 /// Each PHY's window size. Only the first page is written.
+/// Name: ratified 2026-12-16 (UTC).
 pub const PHYSICAL_LAYER_SIZE_BYTES: u64 = 0x1_0000;

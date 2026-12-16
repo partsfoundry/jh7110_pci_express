@@ -5,12 +5,14 @@ configuration request to bus 1 and the drive behind it never answers.
 
 Expected to fail: the harness's assertion that the subordinate byte reads `SECONDARY_BUS`.
 
+Region: 1 src/root_port.rs bus_numbers sha256:ba27e247a6c4f52945e033b4d866f4e248ed2791f08d80a816aa2dee335d7d93
+
 diff --git a/src/root_port.rs b/src/root_port.rs
-index c7dbf03..8e1b20c 100644
+index 771370f..50b12ed 100644
 --- a/src/root_port.rs
 +++ b/src/root_port.rs
-@@ -116,7 +116,7 @@ pub(crate) const fn memory_window(word: u32) -> Window {
- /// secondary latency timer the port reported.
+@@ -131,7 +131,7 @@
+ /// Name: ratified 2026-12-16 (UTC).
  #[must_use]
  pub const fn bus_numbers(before: u32) -> u32 {
 -    (before & 0xff00_0000) | ((SECONDARY_BUS as u32) << 16) | ((SECONDARY_BUS as u32) << 8)

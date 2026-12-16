@@ -10,10 +10,7 @@ use std::collections::HashMap;
 
 use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
 
-use crate::{
-    Block, PortNumber, Registers, bridge, general_purpose_input_output as gpio, glue,
-    physical_layer,
-};
+use crate::{Block, PortNumber, Registers, bridge, general_purpose_io, glue, physical_layer};
 
 /// The class code an NVMe controller reports: mass storage (`0x01`), non-volatile memory
 /// (`0x08`), the Non-Volatile Memory Express programming interface (`0x02`).
@@ -104,34 +101,34 @@ impl Simulated {
     fn glue_word(&self, offset: u32) -> u32 {
         self.word(
             Block::SystemTopGroupController,
-            self.port.system_top_group_controller_base() + offset,
+            self.port.system_top_group_controller_offset_bytes() + offset,
         )
     }
 
     fn is_reset_pin_driven_low(&self) -> bool {
-        let (word, shift) = gpio::word_and_shift(self.reset_pin);
+        let (word, shift) = general_purpose_io::word_and_shift(self.reset_pin);
         let enable = (self.word(
-            Block::GeneralPurposeInputOutput,
-            gpio::OUTPUT_ENABLE_REGISTER + word,
+            Block::GeneralPurposeIo,
+            general_purpose_io::OUTPUT_ENABLE_REGISTER + word,
         ) >> shift)
-            & gpio::OUTPUT_ENABLE_MASK;
+            & general_purpose_io::OUTPUT_ENABLE_MASK;
         let level = (self.word(
-            Block::GeneralPurposeInputOutput,
-            gpio::OUTPUT_REGISTER + word,
+            Block::GeneralPurposeIo,
+            general_purpose_io::OUTPUT_REGISTER + word,
         ) >> shift)
-            & gpio::OUTPUT_MASK;
-        enable == gpio::DRIVE && level == gpio::LOW
+            & general_purpose_io::OUTPUT_MASK;
+        enable == general_purpose_io::OUTPUT_ENABLE_DRIVING && level == general_purpose_io::LOW
     }
 
     fn is_physical_layer_in_pci_express_mode(&self) -> bool {
         let tuned = self.word(
             Block::PhysicalLayer,
             physical_layer::OSCILLATOR_GAIN_LEVEL_REGISTER,
-        ) == physical_layer::OSCILLATOR_GAIN_FINE_TUNE_LEVEL
+        ) == physical_layer::OSCILLATOR_GAIN_LEVEL_VALUE
             && self.word(
                 Block::PhysicalLayer,
                 physical_layer::OSCILLATOR_GAIN_TUNE_SIGNAL_REGISTER,
-            ) == physical_layer::OSCILLATOR_GAIN_FINE_TUNE_SIGNALS;
+            ) == physical_layer::OSCILLATOR_GAIN_SIGNAL_VALUE;
         let mode = match self.port {
             PortNumber::One => true,
             PortNumber::Zero => {
@@ -283,7 +280,7 @@ impl ConfigurationAccess for Simulated {
 
 impl Registers for Simulated {
     fn read(&mut self, block: Block, offset: u32) -> u32 {
-        let base = self.port.system_top_group_controller_base();
+        let base = self.port.system_top_group_controller_offset_bytes();
         if block == Block::SystemTopGroupController && offset == base + glue::LINK_STATUS_REGISTER {
             return if self.link_trained {
                 glue::DATA_LINK_ACTIVE
@@ -297,7 +294,7 @@ impl Registers for Simulated {
     fn write(&mut self, block: Block, offset: u32, value: u32) {
         self.events.push(Event::Write(block, offset, value));
         self.words.insert((block, offset), value);
-        if block == Block::GeneralPurposeInputOutput {
+        if block == Block::GeneralPurposeIo {
             if self.is_reset_pin_driven_low() {
                 if self.reset_held.is_none() {
                     self.reset_held = Some(0);

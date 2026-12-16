@@ -18,6 +18,6 @@ extend-exclude = ["*.lock", "target/"]
 
 [default.extend-words]
 # The pin controller's output-enable and output words, `JH7110_DOEN` and `JH7110_DOUT` in OpenBSD's
-# `sys/arch/riscv64/dev/stfpinctrl.c`, which `general_purpose_input_output` carries as aliases.
+# `sys/arch/riscv64/dev/stfpinctrl.c`, which `general_purpose_io` carries as aliases.
 DOEN = "DOEN"
 DOUT = "DOUT"
