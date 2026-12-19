@@ -800,7 +800,7 @@ fn port_one_selects_each_function_in_its_own_glue_block() {
 }
 
 #[test]
-fn port_zero_drives_its_reset_pin_in_the_third_byte() {
+fn port_zero_drives_its_reset_pin_in_the_byte_its_pin_selects() {
     // Port 0's PERST# is pin 26: the word at 24, bits 23:16. Every other bit starts set, and the
     // bring-up must leave each one as it found it.
     let mut simulated = Simulated::new(PortNumber::Zero);
