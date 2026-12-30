@@ -6,6 +6,7 @@
 //! What it models is what the BSD drivers' sequence implies the hardware needs. It cannot say the
 //! silicon needs nothing more; the board does that.
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
@@ -38,9 +39,9 @@ pub struct Simulated {
     clocks_on: bool,
     pub link_trained: bool,
     /// The root port's type 1 header words this model stores (bus numbers, windows, command).
-    root_port: HashMap<u32, u32>,
+    root_port: RefCell<HashMap<u32, u32>>,
     /// The NVMe controller's BAR0 and BAR1 as written.
-    endpoint_bars: [u32; 2],
+    endpoint_bars: RefCell<[u32; 2]>,
     reset_pin: u32,
 }
 
@@ -88,8 +89,8 @@ impl Simulated {
             reset_was_held_long_enough: false,
             clocks_on: false,
             link_trained: false,
-            root_port: HashMap::new(),
-            endpoint_bars: [0; 2],
+            root_port: RefCell::new(HashMap::new()),
+            endpoint_bars: RefCell::new([0; 2]),
             reset_pin,
         }
     }
@@ -178,13 +179,12 @@ impl Simulated {
     }
 
     fn forwards_bus_one(&self) -> bool {
-        let buses = self
-            .root_port
+        let root_port = self.root_port.borrow();
+        let buses = root_port
             .get(&pci_configuration_space::BUS_NUMBERS_REGISTER.offset())
             .copied()
             .unwrap_or(0);
-        let command = self
-            .root_port
+        let command = root_port
             .get(&pci_configuration_space::COMMAND_REGISTER.offset())
             .copied()
             .unwrap_or(0);
@@ -214,7 +214,7 @@ impl Simulated {
     }
 
     /// A configuration write, the counterpart of [`Self::configuration_read`].
-    pub fn configuration_write(&mut self, offset: u32, value: u32) {
+    pub fn configuration_write(&self, offset: u32, value: u32) {
         if !self.configuration_decodes() {
             return;
         }
@@ -223,13 +223,13 @@ impl Simulated {
         let register = offset & 0xffc;
         match (bus, device) {
             (0, 0) => {
-                self.root_port.insert(register, value);
+                self.root_port.borrow_mut().insert(register, value);
             }
             (1, 0) if self.link_trained && self.forwards_bus_one() => {
                 if register == 0x10 {
-                    self.endpoint_bars[0] = value;
+                    self.endpoint_bars.borrow_mut()[0] = value;
                 } else if register == 0x14 {
-                    self.endpoint_bars[1] = value;
+                    self.endpoint_bars.borrow_mut()[1] = value;
                 }
             }
             _ => {}
@@ -246,7 +246,7 @@ impl Simulated {
             // `jh7110_pcie_read_config` hides them. FreeBSD answers all ones there; this answers
             // zero, a BAR that decodes nothing, so a walk sizes no window behind it.
             0x10 | 0x14 => 0,
-            r => self.root_port.get(&r).copied().unwrap_or(0),
+            r => self.root_port.borrow().get(&r).copied().unwrap_or(0),
         }
     }
 
@@ -257,11 +257,11 @@ impl Simulated {
             0x08 => NON_VOLATILE_MEMORY_EXPRESS_CLASS << 8,
             0x0c => 0,
             0x10 => {
-                let written = self.endpoint_bars[0];
+                let written = self.endpoint_bars.borrow()[0];
                 // 64-bit memory BAR (type 2 in bits 2:1).
                 (written & !(ENDPOINT_BAR_BYTES - 1)) | 0b100
             }
-            0x14 => self.endpoint_bars[1],
+            0x14 => self.endpoint_bars.borrow()[1],
             _ => 0,
         }
     }
@@ -269,12 +269,17 @@ impl Simulated {
 
 /// The `cfg` window as the processor sees it, at each function's offset into it.
 impl ConfigurationAccess for Simulated {
-    fn read32(&mut self, function: BusDeviceFunction, register: Register<u32>) -> u32 {
-        self.configuration_read(function.ecam_offset() + register.offset())
+    fn read_u32(&self, function: BusDeviceFunction, register: Register<u32>) -> u32 {
+        self.configuration_read(
+            function.enhanced_configuration_access_mechanism_offset() + register.offset(),
+        )
     }
 
-    fn write32(&mut self, function: BusDeviceFunction, register: Register<u32>, value: u32) {
-        self.configuration_write(function.ecam_offset() + register.offset(), value);
+    fn write_u32(&self, function: BusDeviceFunction, register: Register<u32>, value: u32) {
+        self.configuration_write(
+            function.enhanced_configuration_access_mechanism_offset() + register.offset(),
+            value,
+        );
     }
 }
 

@@ -241,19 +241,19 @@ impl core::error::Error for ConfigureError {
 /// use jh7110_pci_express::root_port::ConfigureError;
 /// use jh7110_pci_express::{PortNumber, root_port};
 /// use pci_configuration_space::{BusDeviceFunction, ConfigurationAccess, Register};
-/// struct RootPort(std::collections::HashMap<u32, u32>);
+/// struct RootPort(std::cell::RefCell<std::collections::HashMap<u32, u32>>);
 /// impl ConfigurationAccess for RootPort {
-///     fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
-///         self.0.get(&register.offset()).copied().unwrap_or(0)
+///     fn read_u32(&self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
+///         self.0.borrow().get(&register.offset()).copied().unwrap_or(0)
 ///     }
-///     fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
-///         self.0.insert(register.offset(), value);
+///     fn write_u32(&self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
+///         self.0.borrow_mut().insert(register.offset(), value);
 ///     }
 /// }
 /// # fn main() -> Result<(), ConfigureError> {
-/// let mut port = RootPort([(0x00, 0x0000_1556), (0x0c, 0x0001_0000)].into());
+/// let port = RootPort(std::cell::RefCell::new([(0x00, 0x0000_1556), (0x0c, 0x0001_0000)].into()));
 /// let memory = PortNumber::One.mainline().memory_32_bit;
-/// let forwarding = root_port::configure(&mut port, memory)?;
+/// let forwarding = root_port::configure(&port, memory)?;
 /// assert_eq!(forwarding.secondary_bus(), 1);
 /// assert_eq!(forwarding.subordinate_bus(), 1);
 /// assert_eq!(forwarding.memory_window(), memory);
@@ -262,10 +262,10 @@ impl core::error::Error for ConfigureError {
 /// ```
 /// Name: ratified 2026-12-16 (UTC).
 pub fn configure<A: ConfigurationAccess + ?Sized>(
-    access: &mut A,
+    access: &A,
     memory: Window,
 ) -> Result<Forwarding, ConfigureError> {
-    if access.read32(ROOT_PORT_LOCATION, VENDOR_ID_REGISTER) & 0xffff == 0xffff {
+    if access.read_u32(ROOT_PORT_LOCATION, VENDOR_ID_REGISTER) & 0xffff == 0xffff {
         return Err(ConfigureError::Absent);
     }
     let header_type = header_type(ROOT_PORT_LOCATION, access);
@@ -276,33 +276,33 @@ pub fn configure<A: ConfigurationAccess + ?Sized>(
         Ok(word) => word,
         Err(source) => return Err(ConfigureError::WindowUnusable { source }),
     };
-    let before = access.read32(ROOT_PORT_LOCATION, BUS_NUMBERS_REGISTER);
-    access.write32(
+    let before = access.read_u32(ROOT_PORT_LOCATION, BUS_NUMBERS_REGISTER);
+    access.write_u32(
         ROOT_PORT_LOCATION,
         BUS_NUMBERS_REGISTER,
         bus_numbers(before),
     );
-    access.write32(
+    access.write_u32(
         ROOT_PORT_LOCATION,
         MEMORY_BASE_AND_LIMIT_REGISTER,
         memory_word,
     );
-    access.write32(ROOT_PORT_LOCATION, IO_BASE_AND_LIMIT_REGISTER, IO_CLOSED);
-    access.write32(
+    access.write_u32(ROOT_PORT_LOCATION, IO_BASE_AND_LIMIT_REGISTER, IO_CLOSED);
+    access.write_u32(
         ROOT_PORT_LOCATION,
         PREFETCH_BASE_AND_LIMIT_REGISTER,
         PREFETCH_CLOSED,
     );
-    access.write32(ROOT_PORT_LOCATION, PREFETCH_BASE_UPPER_32_BITS_REGISTER, 0);
-    access.write32(ROOT_PORT_LOCATION, PREFETCH_LIMIT_UPPER_32_BITS_REGISTER, 0);
-    let command = access.read32(ROOT_PORT_LOCATION, COMMAND_AND_STATUS_REGISTER) & 0xffff;
-    access.write32(
+    access.write_u32(ROOT_PORT_LOCATION, PREFETCH_BASE_UPPER_32_BITS_REGISTER, 0);
+    access.write_u32(ROOT_PORT_LOCATION, PREFETCH_LIMIT_UPPER_32_BITS_REGISTER, 0);
+    let command = access.read_u32(ROOT_PORT_LOCATION, COMMAND_AND_STATUS_REGISTER) & 0xffff;
+    access.write_u32(
         ROOT_PORT_LOCATION,
         COMMAND_AND_STATUS_REGISTER,
         command | u32::from(COMMAND_MEMORY_SPACE_ENABLE | COMMAND_BUS_MASTER_ENABLE),
     );
-    let bus_word = access.read32(ROOT_PORT_LOCATION, BUS_NUMBERS_REGISTER);
-    let memory_word_read_back = access.read32(ROOT_PORT_LOCATION, MEMORY_BASE_AND_LIMIT_REGISTER);
+    let bus_word = access.read_u32(ROOT_PORT_LOCATION, BUS_NUMBERS_REGISTER);
+    let memory_word_read_back = access.read_u32(ROOT_PORT_LOCATION, MEMORY_BASE_AND_LIMIT_REGISTER);
     Ok(Forwarding {
         secondary_bus: (bus_word >> 8) as u8,
         subordinate_bus: (bus_word >> 16) as u8,

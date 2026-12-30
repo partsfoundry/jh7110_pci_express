@@ -15,7 +15,7 @@ categories = ["no-std", "no-std::no-alloc", "embedded", "hardware-support"]
 # supplies. No unsafe code and no raw pointer in here; the volatile MMIO is the caller's.
 
 [dependencies]
-pci_configuration_space = "0.1.0"
+pci_configuration_space = "0.2.0"
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.

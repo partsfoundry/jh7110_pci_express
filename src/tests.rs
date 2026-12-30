@@ -1,5 +1,8 @@
+use std::cell::RefCell;
+
 use pci_configuration_space::{
-    BusDeviceFunction, ConfigurationAccess, Function, HEADER_TYPE_BRIDGE, Register, walk,
+    BusDeviceFunction, ConfigurationAccess, Function, HEADER_TYPE_BRIDGE, Register, SegmentGroup,
+    walk,
 };
 
 use crate::simulation::{Event, NON_VOLATILE_MEMORY_EXPRESS_CLASS, Simulated};
@@ -8,12 +11,12 @@ use crate::{
     bridge, bring_up, glue, root_port,
 };
 
-fn walk_all(simulated: &mut Simulated) -> Vec<Function> {
-    walk(simulated, 0, 2).collect()
+fn walk_all(simulated: &Simulated) -> Vec<Function> {
+    walk(simulated, SegmentGroup::ZERO, 0, 2).unwrap().collect()
 }
 
 fn configure(
-    simulated: &mut Simulated,
+    simulated: &Simulated,
     memory: Window,
 ) -> Result<root_port::Forwarding, root_port::ConfigureError> {
     root_port::configure(simulated, memory)
@@ -218,7 +221,7 @@ fn an_empty_slot_reports_link_down_after_every_poll_and_still_programs_windows()
     assert_eq!(brought_up.link_poll_count(), LINK_POLL_COUNT);
     assert_eq!(brought_up.window_count(), 3);
     // The root port still answers, and nothing is behind it.
-    let found = walk_all(&mut simulated);
+    let found = walk_all(&simulated);
     assert_eq!(found.len(), 1);
     assert_eq!(found[0].header_type(), HEADER_TYPE_BRIDGE);
 }
@@ -347,8 +350,8 @@ fn the_last_reset_pin_the_controller_has_lands_in_the_top_byte() {
 
 #[test]
 fn nothing_answers_before_bring_up() {
-    let mut simulated = Simulated::new(PortNumber::One);
-    assert!(walk_all(&mut simulated).is_empty());
+    let simulated = Simulated::new(PortNumber::One);
+    assert!(walk_all(&simulated).is_empty());
 }
 
 #[test]
@@ -357,16 +360,16 @@ fn the_non_volatile_memory_express_controller_is_hidden_until_the_root_port_forw
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
 
-    let before = walk_all(&mut simulated);
+    let before = walk_all(&simulated);
     assert_eq!(before.len(), 1, "only the root port, with zero bus numbers");
     assert_eq!(before[0].vendor_id(), 0x1556);
 
-    let forwarding = configure(&mut simulated, port.memory_32_bit).unwrap();
+    let forwarding = configure(&simulated, port.memory_32_bit).unwrap();
     assert_eq!(forwarding.secondary_bus(), 1);
     assert_eq!(forwarding.subordinate_bus(), 1);
     assert_eq!(forwarding.memory_window(), port.memory_32_bit);
 
-    let after = walk_all(&mut simulated);
+    let after = walk_all(&simulated);
     assert_eq!(after.len(), 2);
     assert_eq!(
         after[0].bus_device_function(),
@@ -381,7 +384,7 @@ fn the_non_volatile_memory_express_controller_is_hidden_until_the_root_port_forw
         after[1].bus_device_function(),
         BusDeviceFunction::new(1, 0, 0).unwrap()
     );
-    assert_eq!(after[1].class(), NON_VOLATILE_MEMORY_EXPRESS_CLASS);
+    assert_eq!(after[1].class_code(), NON_VOLATILE_MEMORY_EXPRESS_CLASS);
 }
 
 #[test]
@@ -389,8 +392,11 @@ fn the_non_volatile_memory_express_bar_sizes_through_the_configured_port() {
     let mut simulated = Simulated::new(PortNumber::One);
     let port = PortNumber::One.mainline();
     bring_up(&mut simulated, &port).unwrap();
-    configure(&mut simulated, port.memory_32_bit).unwrap();
-    let bar0 = BusDeviceFunction::new(1, 0, 0).unwrap().ecam_offset() + 0x10;
+    configure(&simulated, port.memory_32_bit).unwrap();
+    let bar0 = BusDeviceFunction::new(1, 0, 0)
+        .unwrap()
+        .enhanced_configuration_access_mechanism_offset()
+        + 0x10;
     simulated.configuration_write(bar0, 0xffff_ffff);
     let sized = simulated.configuration_read(bar0);
     assert_eq!(!(sized & !0xf) + 1, crate::simulation::ENDPOINT_BAR_BYTES);
@@ -398,10 +404,10 @@ fn the_non_volatile_memory_express_bar_sizes_through_the_configured_port() {
 
 #[test]
 fn configure_refuses_an_absent_root_port() {
-    let mut simulated = Simulated::new(PortNumber::One);
+    let simulated = Simulated::new(PortNumber::One);
     let port = PortNumber::One.mainline();
     assert_eq!(
-        configure(&mut simulated, port.memory_32_bit),
+        configure(&simulated, port.memory_32_bit),
         Err(root_port::ConfigureError::Absent)
     );
 }
@@ -416,7 +422,7 @@ fn configure_refuses_a_window_the_word_cannot_express() {
         size_bytes: 0x10_0000,
     };
     assert_eq!(
-        configure(&mut simulated, above_four_gibibytes),
+        configure(&simulated, above_four_gibibytes),
         Err(root_port::ConfigureError::WindowUnusable {
             source: root_port::Error::EndsAboveFourGibibytes
         })
@@ -713,7 +719,7 @@ fn configure_closes_the_prefetchable_window_in_all_64_bits() {
     bring_up(&mut simulated, &port).unwrap();
     simulated.configuration_write(0x28, 1);
     simulated.configuration_write(0x2c, 0xffff_ffff);
-    configure(&mut simulated, port.memory_32_bit).unwrap();
+    configure(&simulated, port.memory_32_bit).unwrap();
     let low = u64::from(simulated.configuration_read(0x24));
     let upper_base = u64::from(simulated.configuration_read(0x28));
     let upper_limit = u64::from(simulated.configuration_read(0x2c));
@@ -730,10 +736,10 @@ fn configure_keeps_the_command_bits_and_writes_no_status_bit() {
     };
 
     /// A root port whose command word carries a status bit, recording every write.
-    struct StatusBitSet(Vec<(u32, u32)>);
+    struct StatusBitSet(RefCell<Vec<(u32, u32)>>);
 
     impl ConfigurationAccess for StatusBitSet {
-        fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
+        fn read_u32(&self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
             let offset = register.offset();
             match offset {
                 0 => 0x0000_1556,
@@ -746,20 +752,20 @@ fn configure_keeps_the_command_bits_and_writes_no_status_bit() {
             }
         }
 
-        fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
-            self.0.push((register.offset(), value));
+        fn write_u32(&self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
+            self.0.borrow_mut().push((register.offset(), value));
         }
     }
 
-    let mut access = StatusBitSet(Vec::new());
+    let access = StatusBitSet(RefCell::new(Vec::new()));
     let configured = root_port::configure(
-        &mut access,
+        &access,
         Window {
             physical_address: 0x3800_0000,
             size_bytes: 0x800_0000,
         },
     );
-    let writes = access.0;
+    let writes = access.0.into_inner();
     assert!(configured.is_ok());
     assert_eq!(
         writes.last(),
@@ -836,7 +842,7 @@ struct RecordingPort {
     header: u32,
     memory_base_and_limit: u32,
     bus_numbers: u32,
-    writes: Vec<(u32, u32)>,
+    writes: RefCell<Vec<(u32, u32)>>,
 }
 
 impl RecordingPort {
@@ -846,13 +852,13 @@ impl RecordingPort {
             header,
             memory_base_and_limit: 0,
             bus_numbers: 0,
-            writes: Vec::new(),
+            writes: RefCell::new(Vec::new()),
         }
     }
 }
 
 impl ConfigurationAccess for RecordingPort {
-    fn read32(&mut self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
+    fn read_u32(&self, _: BusDeviceFunction, register: Register<u32>) -> u32 {
         match register.offset() {
             0 => self.vendor,
             0x0c => self.header,
@@ -862,8 +868,8 @@ impl ConfigurationAccess for RecordingPort {
         }
     }
 
-    fn write32(&mut self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
-        self.writes.push((register.offset(), value));
+    fn write_u32(&self, _: BusDeviceFunction, register: Register<u32>, value: u32) {
+        self.writes.borrow_mut().push((register.offset(), value));
     }
 }
 
@@ -871,51 +877,48 @@ impl ConfigurationAccess for RecordingPort {
 fn configure_writes_nothing_when_it_refuses() {
     let mainline = PortNumber::One.mainline().memory_32_bit;
 
-    let mut absent = RecordingPort::new(0xffff_ffff, 0x0001_0000);
+    let absent = RecordingPort::new(0xffff_ffff, 0x0001_0000);
     assert_eq!(
-        root_port::configure(&mut absent, mainline),
+        root_port::configure(&absent, mainline),
         Err(root_port::ConfigureError::Absent)
     );
-    assert!(absent.writes.is_empty());
+    assert!(absent.writes.borrow().is_empty());
 
-    let mut endpoint = RecordingPort::new(0x0000_1556, 0x0000_0000);
+    let endpoint = RecordingPort::new(0x0000_1556, 0x0000_0000);
     assert_eq!(
-        root_port::configure(&mut endpoint, mainline),
+        root_port::configure(&endpoint, mainline),
         Err(root_port::ConfigureError::NotABridge { header_type: 0 })
     );
-    assert!(endpoint.writes.is_empty());
+    assert!(endpoint.writes.borrow().is_empty());
 
-    let mut above = RecordingPort::new(0x0000_1556, 0x0001_0000);
+    let above = RecordingPort::new(0x0000_1556, 0x0001_0000);
     let above_four_gibibytes = Window {
         physical_address: 0x9_8000_0000,
         size_bytes: 0x10_0000,
     };
     assert_eq!(
-        root_port::configure(&mut above, above_four_gibibytes),
+        root_port::configure(&above, above_four_gibibytes),
         Err(root_port::ConfigureError::WindowUnusable {
             source: root_port::Error::EndsAboveFourGibibytes
         })
     );
-    assert!(above.writes.is_empty());
+    assert!(above.writes.borrow().is_empty());
 
     // Positive control: the double does see a write when the port is configured.
-    let mut good = RecordingPort::new(0x0000_1556, 0x0001_0000);
-    assert!(root_port::configure(&mut good, mainline).is_ok());
-    assert!(!good.writes.is_empty());
+    let good = RecordingPort::new(0x0000_1556, 0x0001_0000);
+    assert!(root_port::configure(&good, mainline).is_ok());
+    assert!(!good.writes.borrow().is_empty());
 }
 
 #[test]
 fn configure_refusal_passes_through_question_mark() {
-    fn forward(
-        access: &mut RecordingPort,
-        memory: Window,
-    ) -> Result<u8, root_port::ConfigureError> {
+    fn forward(access: &RecordingPort, memory: Window) -> Result<u8, root_port::ConfigureError> {
         Ok(root_port::configure(access, memory)?.secondary_bus())
     }
 
-    let mut absent = RecordingPort::new(0xffff_ffff, 0x0001_0000);
+    let absent = RecordingPort::new(0xffff_ffff, 0x0001_0000);
     assert_eq!(
-        forward(&mut absent, PortNumber::One.mainline().memory_32_bit),
+        forward(&absent, PortNumber::One.mainline().memory_32_bit),
         Err(root_port::ConfigureError::Absent)
     );
 }
@@ -925,8 +928,7 @@ fn forwarding_reports_the_bus_numbers_read_back() {
     let mut port = RecordingPort::new(0x0000_1556, 0x0001_0000);
     // Primary 0, secondary 0x05, subordinate 0x1f: bits 15:8 and 23:16 of the bus numbers word.
     port.bus_numbers = 0x001f_0500;
-    let forwarding =
-        root_port::configure(&mut port, PortNumber::One.mainline().memory_32_bit).unwrap();
+    let forwarding = root_port::configure(&port, PortNumber::One.mainline().memory_32_bit).unwrap();
     assert_eq!(forwarding.secondary_bus(), 0x05);
     assert_eq!(forwarding.subordinate_bus(), 0x1f);
 }
@@ -936,8 +938,7 @@ fn forwarding_decodes_a_closed_window_to_size_zero() {
     let mut port = RecordingPort::new(0x0000_1556, 0x0001_0000);
     // The base is above the limit, so the port forwards nothing.
     port.memory_base_and_limit = 0x0000_fff0;
-    let forwarding =
-        root_port::configure(&mut port, PortNumber::One.mainline().memory_32_bit).unwrap();
+    let forwarding = root_port::configure(&port, PortNumber::One.mainline().memory_32_bit).unwrap();
     assert_eq!(forwarding.memory_window().size_bytes, 0);
     assert_eq!(forwarding.memory_window().physical_address, 0xfff0_0000);
 }
