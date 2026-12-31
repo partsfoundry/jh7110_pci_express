@@ -3,12 +3,13 @@
 Dates are UTC. One line per release, what changed and why, so a reader of the diff has the
 sentence beside it.
 
-## Unreleased
+## 0.2.0-pre.1
 
 ### Breaking changes
 
 The names round of 2026-12-15 and its rulings of 2026-12-16 (UTC) rename these items. Each caller writes the new name in place of the old one.
 
+- The crate depends on `pci_configuration_space` 0.2.0, whose `ConfigurationAccess` accessors are `read_u32` and `write_u32` and take `&self`; `root_port::configure` takes `&A` in place of `&mut A`, and each caller implements the 0.2.0 trait.
 - `root_port::LOCATION` becomes `root_port::ROOT_PORT_LOCATION`, because the constant names the root port's address.
 - `root_port::INPUT_OUTPUT_BASE_AND_LIMIT_REGISTER` becomes `root_port::IO_BASE_AND_LIMIT_REGISTER`, and `root_port::INPUT_OUTPUT_CLOSED` becomes `root_port::IO_CLOSED`, because nobody says input and output in a name.
 - `bridge::TRANSLATION_SIZE_ORDER_MASK` becomes `bridge::TRANSLATION_SIZE_EXPONENT_MASK`, and `bridge::INBOUND_SIZE_ORDER` becomes `bridge::INBOUND_SIZE_EXPONENT`, because the field holds an exponent rather than an order.

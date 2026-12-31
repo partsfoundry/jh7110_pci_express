@@ -4,13 +4,13 @@ version = 4
 
 [[package]]
 name = "jh7110_pci_express"
-version = "0.1.0"
+version = "0.2.0-pre.1"
 dependencies = [
  "pci_configuration_space",
 ]
 
 [[package]]
 name = "pci_configuration_space"
-version = "0.1.0"
+version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4dca777482a03121edf160b9a1dde52f1ff2fe48e6ad6b69b65f951f22645068"
+checksum = "9cec06ccc02ffefd4154bb06ae1630f671c3917f48a9075eaa4cf720b25c1932"

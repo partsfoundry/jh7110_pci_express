@@ -1,6 +1,6 @@
 [package]
 name = "jh7110_pci_express"
-version = "0.1.0"
+version = "0.2.0-pre.1"
 edition = "2024"
 rust-version = "1.88"
 description = "StarFive JH7110 PCI Express root complex logic: the PLDA XpressRICH bridge, the StarFive glue and the bring-up sequence"
@@ -15,7 +15,7 @@ categories = ["no-std", "no-std::no-alloc", "embedded", "hardware-support"]
 # supplies. No unsafe code and no raw pointer in here; the volatile MMIO is the caller's.
 
 [dependencies]
-pci_configuration_space = "0.1.0"
+pci_configuration_space = "0.2.0"
 
 [lints.rust]
 # `cfg(kani)` is set by the Kani model checker, which proves this crate's harnesses.
